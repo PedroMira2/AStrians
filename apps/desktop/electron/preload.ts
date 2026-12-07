@@ -23,6 +23,7 @@ import type {
   VoiceEnvironmentStatus,
 } from '@nexus/contracts';
 import type { EnvPair } from '@nexus/host-engines';
+import type { InstallerRunOptions, InstallerRunResult, InstallerSystemInfo } from './installerIpc.js';
 
 function subscribe<K extends keyof NexusEventMap>(
   channel: K,
@@ -232,6 +233,25 @@ const nexusApi = {
   mediaClear: () => ipcRenderer.invoke('media:clear'),
   mediaOpenFolder: (dirPath: string) => ipcRenderer.invoke('media:open-folder', dirPath),
   mediaExportReport: () => ipcRenderer.invoke('media:export-report'),
+
+  // Instalador gráfico nativo
+  installerInspect: () => ipcRenderer.invoke('installer:inspect') as Promise<InstallerSystemInfo>,
+  installerChooseDir: (currentDir?: string) =>
+    ipcRenderer.invoke('installer:choose-dir', currentDir) as Promise<string | null>,
+  installerRun: (options: InstallerRunOptions) =>
+    ipcRenderer.invoke('installer:run', options) as Promise<InstallerRunResult>,
+  installerUninstall: () =>
+    ipcRenderer.invoke('installer:uninstall') as Promise<{ ok: boolean; message: string }>,
+  installerLaunch: (executablePath: string) =>
+    ipcRenderer.invoke('installer:launch-installed', executablePath) as Promise<boolean>,
+  installerClose: () => ipcRenderer.invoke('installer:close') as Promise<boolean>,
+  onInstallerProgress: (cb: (payload: { percent: number; message: string }) => void): (() => void) => {
+    const handler = (_e: IpcRendererEvent, payload: { percent: number; message: string }) => cb(payload);
+    ipcRenderer.on('installer:progress', handler);
+    return () => {
+      ipcRenderer.removeListener('installer:progress', handler);
+    };
+  },
 };
 
 export type NexusApi = typeof nexusApi;

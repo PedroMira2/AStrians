@@ -9,6 +9,7 @@ vi.mock('electron', () => ({
   app: {
     isPackaged: false,
     getVersion: () => '0.1.0',
+    getPath: (name: string) => (name === 'exe' ? process.execPath : os.tmpdir()),
   },
   safeStorage: {
     isEncryptionAvailable: () => true,
@@ -24,6 +25,7 @@ import { TaskManager } from '../electron/kernel/taskManager.js';
 import { LinuxPlatformAdapter } from '../electron/platform/linux.js';
 import { WindowsPlatformAdapter } from '../electron/platform/windows.js';
 import { checkAppUpdates, isNewerVersion } from '../electron/updater.js';
+import { copyInstallTree, detectOsLabel, inspectInstallerSystem } from '../electron/installerIpc.js';
 import { resolveEffectiveProjectsRoot } from '../electron/workspaceRoot.js';
 
 const tempDirs: string[] = [];
@@ -208,5 +210,29 @@ describe('apps/desktop kernel & platform adapters', () => {
     expect(resolveEffectiveProjectsRoot(root)).toBe(archived);
     fs.mkdirSync(path.join(root, 'clonador_voz'), { recursive: true });
     expect(resolveEffectiveProjectsRoot(root)).toBe(root);
+  });
+
+  it('installerIpc identifica SO e copia árvore removendo installer.mode e renomeando executável', () => {
+    expect(detectOsLabel('win32', '10.0.22631').osLabel).toBe('Windows 11');
+    expect(detectOsLabel('win32', '10.0.19045').osLabel).toBe('Windows 10');
+
+    const src = makeTempDir();
+    const dest = path.join(makeTempDir(), 'AStrians Nexus');
+    fs.mkdirSync(path.join(src, 'resources'), { recursive: true });
+    fs.writeFileSync(path.join(src, 'Instalar AStrians Nexus.exe'), 'MZ-MOCK', 'utf8');
+    fs.writeFileSync(path.join(src, 'resources', 'app.asar'), 'ASAR', 'utf8');
+    fs.writeFileSync(path.join(src, 'resources', 'installer.mode'), '1', 'utf8');
+
+    const info = inspectInstallerSystem(src);
+    expect(info.sourceDir).toBe(src);
+    expect(info.arch).toBe(process.arch);
+
+    const progressEvents: number[] = [];
+    const copied = copyInstallTree(src, dest, (pct) => progressEvents.push(pct));
+    expect(copied.copiedFiles).toBe(2);
+    expect(fs.existsSync(path.join(dest, 'AStrians Nexus.exe'))).toBe(true);
+    expect(fs.existsSync(path.join(dest, 'Instalar AStrians Nexus.exe'))).toBe(false);
+    expect(fs.existsSync(path.join(dest, 'resources', 'installer.mode'))).toBe(false);
+    expect(progressEvents.at(-1)).toBe(80);
   });
 });

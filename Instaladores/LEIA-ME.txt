@@ -1,20 +1,17 @@
 AStrians Nexus (v0.1.0-mvp) — Instaladores Gráficos Cross-Platform
 ====================================================================
 
-1. NO LINUX (Ubuntu, Zorin OS, Linux Mint, Debian, Fedora, Arch, etc.):
-   - Faça duplo clique em:  "Instalar AStrians Nexus (Linux).desktop"
-   - O assistente gráfico identifica automaticamente a distribuição,
-     arquitetura, servidor gráfico (X11/Wayland) e suporte FUSE2,
-     instala a aplicação no Menu do sistema sem usar o terminal.
-   - Pacote direto incluído em: Linux/AStrians-Nexus-0.1.0-mvp-x86_64.AppImage
+1. NO WINDOWS 10 e WINDOWS 11 (64 bits):
+   - Opção principal (recomendada): abra a pasta "Windows" e faça duplo
+     clique diretamente em "Instalar AStrians Nexus.exe".
+   - Alternativa: duplo clique em "Instalar AStrians Nexus (Windows 10-11).vbs".
+   - Abre o assistente gráfico nativo (sem terminal) que identifica
+     Windows 10/11, verifica RAM/disco, instala a aplicação, cria atalhos
+     no Menu Iniciar / Ambiente de Trabalho e regista em "Aplicações Instaladas"
+     (com suporte nativo a desinstalação).
 
-2. NO WINDOWS 10 e WINDOWS 11 (64 bits):
-   - Faça duplo clique em:  "Instalar AStrians Nexus (Windows 10-11).vbs"
-   - Abre um assistente gráfico nativo (sem janela de terminal) que
-     deteta Windows 10/11, verifica compatibilidade, extrai a app,
-     cria atalhos no Menu Iniciar e Ambiente de Trabalho e regista em
-     "Aplicações Instaladas" (com desinstalador gráfico incluído).
-   - Nota técnica: neste ambiente Linux foi gerado o pacote completo
-     Windows x64 em ZIP ("Windows/AStrians Nexus-0.1.0-mvp-win.zip").
-     Para gerar também um Setup.exe único (NSIS), corra "npm run dist:win"
-     diretamente numa máquina Windows.
+2. NO LINUX (Ubuntu, Zorin OS, Linux Mint, Debian, Fedora, Arch, etc.):
+   - Duplo clique em "Instalar AStrians Nexus (Linux).desktop"
+     (ou abra diretamente Linux/AStrians-Nexus-0.1.0-mvp-x86_64.AppImage).
+   - O assistente deteta a distribuição, sessão gráfica (X11/Wayland) e
+     FUSE2 (ativando APPIMAGE_EXTRACT_AND_RUN=1 automaticamente se precisar).

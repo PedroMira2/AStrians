@@ -13,9 +13,8 @@ __pycache__/
 .env
 .env.local
 !.env.example
-Instaladores/Linux/*.AppImage
-Instaladores/Windows/*.zip
-Instaladores/Windows/win-unpacked/
+Instaladores/Linux/
+Instaladores/Windows/
 *.AppImage
 *.exe
 *.7z

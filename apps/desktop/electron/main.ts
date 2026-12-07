@@ -31,6 +31,7 @@ import { TaskManager } from './kernel/taskManager.js';
 import { createPlatformAdapter } from './platform/index.js';
 import { CaptureBrowserManager } from './sidecars/captureWindow.js';
 import { VoiceSidecarManager } from './sidecars/voiceSidecar.js';
+import { registerInstallerIpcHandlers } from './installerIpc.js';
 import { resolveEffectiveProjectsRoot } from './workspaceRoot.js';
 
 let mainWindow: BrowserWindow | null = null;
@@ -148,11 +149,56 @@ function setupTray(): void {
   }
 }
 
+function createInstallerWindow(mode: 'installer' | 'uninstall'): BrowserWindow {
+  const appRoot = app.getAppPath();
+  const win = new BrowserWindow({
+    width: 660,
+    height: 540,
+    resizable: false,
+    title: mode === 'uninstall' ? 'Desinstalar AStrians Nexus' : 'Instalador AStrians Nexus',
+    icon: resolveAppIconPath(),
+    backgroundColor: '#131316',
+    show: false,
+    webPreferences: {
+      preload: path.join(appRoot, 'dist-electron', 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  Menu.setApplicationMenu(null);
+  win.webContents.setWindowOpenHandler?.(() => ({ action: 'deny' }));
+  const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
+  const prodHtml = path.join(appRoot, 'dist', 'index.html');
+  if (!app.isPackaged && process.env.NODE_ENV !== 'production') {
+    win.loadURL(`${devUrl}?mode=${mode}`).catch(() => win.loadFile(prodHtml, { query: { mode } }));
+  } else {
+    win.loadFile(prodHtml, { query: { mode } });
+  }
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => {
+    mainWindow = null;
+  });
+  return win;
+}
+
 app.whenReady().then(() => {
   // Permissões mínimas explícitas na sessão principal (apenas microfone local para Vocalis)
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     callback(permission === 'media');
   });
+
+  const isUninstallMode = process.argv.includes('--uninstall');
+  const isInstallerMode =
+    process.argv.includes('--installer') ||
+    (Boolean(process.resourcesPath) && fs.existsSync(path.join(process.resourcesPath, 'installer.mode')));
+
+  if (isUninstallMode || isInstallerMode) {
+    registerInstallerIpcHandlers(() => mainWindow);
+    mainWindow = createInstallerWindow(isUninstallMode ? 'uninstall' : 'installer');
+    return;
+  }
 
   const userDataDir = app.getPath('userData');
   const bus = new CoreEventBus();
