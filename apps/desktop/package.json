@@ -78,6 +78,7 @@
       "target": ["nsis", "portable", "zip"]
     },
     "nsis": {
+      "artifactName": "AStrians-Nexus-Setup-${version}.exe",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -86,6 +87,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "AStrians Nexus"
+    },
+    "portable": {
+      "artifactName": "AStrians-Nexus-Portable-${version}.exe"
     },
     "linux": {
       "icon": "build/icon.png",
