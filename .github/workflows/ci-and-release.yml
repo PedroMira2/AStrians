@@ -113,5 +113,6 @@ jobs:
           if [ "${{ github.ref_type }}" = "tag" ]; then
             TAG="${{ github.ref_name }}"
           fi
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "AStrians Nexus Beta ($TAG)" --notes "Build automático a partir da branch ${{ github.ref_name }} (commit ${{ github.sha }})." --latest
-          gh release upload "$TAG" release-assets/* --clobber
+          REPO="${{ github.repository }}"
+          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --target "${{ github.sha }}" --title "AStrians Nexus Beta ($TAG)" --notes "Build automático a partir da branch ${{ github.ref_name }} (commit ${{ github.sha }})." --latest
+          gh release upload "$TAG" release-assets/* -R "$REPO" --clobber
