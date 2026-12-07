@@ -1,0 +1,109 @@
+@import './styles/tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    font-family: var(--nx-font-sans);
+    background-color: var(--nx-bg-canvas);
+    color: var(--nx-text-primary);
+    accent-color: var(--nx-accent);
+    caret-color: var(--nx-accent-fg);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--nx-border-strong) transparent;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--nx-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .nx-surface {
+    background-color: var(--nx-bg-surface);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-lg);
+  }
+
+  .nx-subtle {
+    background-color: var(--nx-bg-subtle);
+    border-radius: var(--nx-radius-md);
+  }
+
+  .nx-overlay {
+    background-color: var(--nx-bg-elevated);
+    border: 1px solid var(--nx-border-strong);
+    border-radius: var(--nx-radius-lg);
+    box-shadow: var(--nx-shadow-overlay);
+  }
+
+  .nx-terminal {
+    background-color: var(--nx-terminal-bg);
+    color: var(--nx-terminal-text);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-lg);
+    font-family: var(--nx-font-mono);
+  }
+
+  .nx-kicker {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--nx-text-muted);
+  }
+
+  .nx-kpi {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.025em;
+    color: var(--nx-text-primary);
+  }
+
+  .nx-input {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    background-color: var(--nx-bg-canvas);
+    border: 1px solid var(--nx-border);
+    color: var(--nx-text-primary);
+    border-radius: var(--nx-radius-md);
+    transition: border-color 140ms ease;
+  }
+
+  .nx-input::placeholder {
+    color: var(--nx-text-muted);
+  }
+
+  .nx-input:hover:not(:disabled) {
+    border-color: var(--nx-border-strong);
+  }
+
+  .nx-input:focus {
+    border-color: var(--nx-accent);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

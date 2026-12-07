@@ -1,0 +1,32 @@
+{
+  "name": "astrians-nexus",
+  "version": "0.1.0-mvp",
+  "private": true,
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PedroMira2/AStrians.git"
+  },
+  "description": "Plataforma modular multiplataforma (Windows e Linux) para gestão de sistema, segurança, cloud hosting local e extensões IA.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=apps/desktop run dev",
+    "build": "npm --workspace=apps/desktop run build",
+    "typecheck": "npm --workspaces --if-present run typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dist:win": "npm --workspace=apps/desktop run dist:win",
+    "dist:linux": "npm --workspace=apps/desktop run dist:linux"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

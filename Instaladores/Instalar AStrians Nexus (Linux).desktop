@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Instalar AStrians Nexus
+GenericName=Instalador Gráfico AStrians Nexus
+Comment=Deteta a distribuição Linux e instala o AStrians Nexus sem terminal
+Exec=sh -c 'P="%k"; case "$P" in file://*) P="${P#file://}";; esac; P="${P//%20/ }"; D="$(dirname "$P")"; exec "$D/resources/install-linux-gui.sh"'
+Icon=system-software-install
+Terminal=false
+StartupNotify=true
+Categories=Utility;System;

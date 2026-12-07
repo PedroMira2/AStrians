@@ -1,0 +1,212 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NexusDatabase } from '@nexus/database';
+
+vi.mock('electron', () => ({
+  app: {
+    isPackaged: false,
+    getVersion: () => '0.1.0',
+  },
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (s: string) => Buffer.from(`ENC:${s}`, 'utf8'),
+    decryptString: (b: Buffer) => b.toString('utf8').replace(/^ENC:/, ''),
+  },
+}));
+
+import { CoreEventBus } from '../electron/kernel/eventBus.js';
+import { ModuleRegistry } from '../electron/kernel/moduleRegistry.js';
+import { SecretsVault } from '../electron/kernel/secretsVault.js';
+import { TaskManager } from '../electron/kernel/taskManager.js';
+import { LinuxPlatformAdapter } from '../electron/platform/linux.js';
+import { WindowsPlatformAdapter } from '../electron/platform/windows.js';
+import { checkAppUpdates, isNewerVersion } from '../electron/updater.js';
+import { resolveEffectiveProjectsRoot } from '../electron/workspaceRoot.js';
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-kernel-test-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+describe('apps/desktop kernel & platform adapters', () => {
+  it('CoreEventBus emits and unsubscribes cleanly', () => {
+    const bus = new CoreEventBus();
+    const received: string[] = [];
+    const unsub = bus.on('notification:toast', (p) => received.push(p.title));
+    bus.emit('notification:toast', { title: 'A', body: '', severity: 'info' });
+    unsub();
+    bus.emit('notification:toast', { title: 'B', body: '', severity: 'info' });
+    expect(received).toEqual(['A']);
+  });
+
+  it('TaskManager persists task lifecycle and handles failures', async () => {
+    const dir = makeTempDir();
+    const db = new NexusDatabase(dir);
+    const bus = new CoreEventBus();
+    const tasks = new TaskManager(db, bus);
+    const states: string[] = [];
+    bus.on('task:updated', (t) => states.push(`${t.status}:${t.progress}`));
+
+    try {
+      const val = await tasks.runTask('system-guard', 'Tarefa Teste', async (report) => {
+        report(50, 'Meio');
+        return 42;
+      });
+      expect(val).toBe(42);
+      expect(states).toEqual(['running:0', 'running:50', 'completed:100']);
+
+      await expect(
+        tasks.runTask('system-guard', 'Tarefa Erro', async () => {
+          throw new Error('Falha simulada');
+        })
+      ).rejects.toThrow('Falha simulada');
+
+      const recent = tasks.listTasks();
+      expect(recent.some((t) => t.status === 'failed')).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('TaskManager marks canceled tasks as status canceled instead of failed', async () => {
+    const dir = makeTempDir();
+    const db = new NexusDatabase(dir);
+    const bus = new CoreEventBus();
+    const tasks = new TaskManager(db, bus);
+    const emitted: string[] = [];
+    bus.on('task:updated', (t) => emitted.push(`${t.title}:${t.status}`));
+
+    try {
+      const cancelErr = Object.assign(new Error('Captura cancelada pelo utilizador.'), {
+        name: 'MediaCaptureCanceledError',
+        code: 'MEDIA_CAPTURE_CANCELED',
+      });
+      await expect(
+        tasks.runTask('media-capture', 'Cancel Test 1', async () => {
+          throw cancelErr;
+        })
+      ).rejects.toThrow('Captura cancelada pelo utilizador.');
+
+      const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+      await expect(
+        tasks.runTask('media-capture', 'Cancel Test 2', async () => {
+          throw abortErr;
+        })
+      ).rejects.toThrow('Aborted');
+
+      expect(emitted).toContain('Cancel Test 1:canceled');
+      expect(emitted).toContain('Cancel Test 2:canceled');
+      expect(emitted).not.toContain('Cancel Test 1:failed');
+      const recent = tasks.listTasks();
+      expect(recent.filter((t) => t.status === 'canceled')).toHaveLength(2);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('ModuleRegistry enforces optional module activation and capability permissions', () => {
+    const dir = makeTempDir();
+    const db = new NexusDatabase(dir);
+    const registry = new ModuleRegistry(db);
+    try {
+      expect(() => registry.assertPermission('system-guard', 'fs:shred')).not.toThrow();
+      expect(() => registry.assertPermission('system-guard', 'os:elevated')).toThrow(/não tem permissão/);
+      // Todos os módulos opcionais iniciam ativos por padrão na v2
+      expect(() => registry.assertPermission('voice-studio', 'sidecar:spawn')).not.toThrow();
+
+      // Desativar módulo opcional bloqueia execução até ser reativado
+      db.saveSettings({ enabledModules: { 'voice-studio': false } });
+      expect(() => registry.assertPermission('voice-studio', 'sidecar:spawn')).toThrow(/desativado/);
+
+      db.saveSettings({ enabledModules: { 'voice-studio': true } });
+      expect(() => registry.assertPermission('voice-studio', 'sidecar:spawn')).not.toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('SecretsVault encrypts and persists secrets without plaintext storage', () => {
+    const dir = makeTempDir();
+    const vault = new SecretsVault(dir);
+    vault.setSecret('GEMINI_API_KEY', 'sk-test-secret-123');
+    expect(vault.getSecret('GEMINI_API_KEY')).toBe('sk-test-secret-123');
+
+    const rawFile = fs.readFileSync(path.join(dir, 'secrets.vault.json'), 'utf8');
+    expect(rawFile).not.toContain('sk-test-secret-123');
+
+    const reloaded = new SecretsVault(dir);
+    expect(reloaded.getSecret('GEMINI_API_KEY')).toBe('sk-test-secret-123');
+
+    const qKey = reloaded.getOrCreateQuarantineKey();
+    expect(qKey).toHaveLength(32);
+  });
+
+  it('LinuxPlatformAdapter & WindowsPlatformAdapter produce valid OS-specific targets and block unsafe removals', async () => {
+    const linux = new LinuxPlatformAdapter();
+    expect(linux.getBrowserCacheTargets().length).toBeGreaterThan(0);
+    expect(linux.getBinaryAssetConfig('cloudflared').url).toContain('cloudflared-linux');
+    expect((await linux.removeAutostartEntry('bad', '/etc/passwd')).success).toBe(false);
+
+    const win = new WindowsPlatformAdapter();
+    expect(win.getBrowserCacheTargets().length).toBeGreaterThan(0);
+    expect(win.getBinaryAssetConfig('cloudflared').binaryName).toBe('cloudflared.exe');
+    expect((await win.removeAutostartEntry('evil;calc', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run')).success).toBe(false);
+    expect((await win.removeAutostartEntry('Legit', 'HKLM:\\Invalid')).success).toBe(false);
+  });
+
+  it('checkAppUpdates compara versões SemVer contra manifesto HTTP JSON offline', async () => {
+    expect(isNewerVersion('0.2.0', '0.1.0')).toBe(true);
+    expect(isNewerVersion('0.1.0', '0.1.0')).toBe(false);
+    expect(isNewerVersion('0.0.9', '0.1.0')).toBe(false);
+
+    let mockTag = 'v0.2.0';
+    const srv = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          tag_name: mockTag,
+          html_url: 'https://releases.local/nexus/v0.2.0',
+        })
+      );
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    const addr = srv.address() as { port: number };
+    const feedUrl = `http://127.0.0.1:${addr.port}/latest.json`;
+
+    try {
+      const avail = await checkAppUpdates({ feedUrl, currentVersion: '0.1.0', allowDevCheck: true });
+      expect(avail.status).toBe('update-available');
+      expect(avail.updateAvailable).toBe(true);
+      expect(avail.latestVersion).toBe('0.2.0');
+      expect(avail.releaseUrl).toBe('https://releases.local/nexus/v0.2.0');
+
+      mockTag = 'v0.1.0';
+      const upToDate = await checkAppUpdates({ feedUrl, currentVersion: '0.1.0', allowDevCheck: true });
+      expect(upToDate.status).toBe('up-to-date');
+      expect(upToDate.updateAvailable).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  });
+
+  it('resolveEffectiveProjectsRoot deteta subpasta ARQUIVO quando legados estão arquivados', () => {
+    const root = makeTempDir();
+    const archived = path.join(root, 'ARQUIVO');
+    fs.mkdirSync(path.join(archived, 'reaproject'), { recursive: true });
+    expect(resolveEffectiveProjectsRoot(root)).toBe(archived);
+    fs.mkdirSync(path.join(root, 'clonador_voz'), { recursive: true });
+    expect(resolveEffectiveProjectsRoot(root)).toBe(root);
+  });
+});

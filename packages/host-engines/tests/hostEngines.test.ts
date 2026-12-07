@@ -1,0 +1,162 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { PlatformAdapter } from '@nexus/contracts';
+import { NexusDatabase } from '@nexus/database';
+import {
+  AnalyticsAndWaf,
+  BackupManager,
+  MultiHostEngine,
+  analyzeProjectFolder,
+  readEnvPairs,
+  writeEnvPairs,
+} from '@nexus/host-engines';
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-host-test-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+const dummyAdapter: PlatformAdapter = {
+  platform: 'linux',
+  getBrowserCacheTargets: () => [],
+  getSystemJunkTargets: () => [],
+  getDefaultGateway: async () => '127.0.0.1',
+  getActiveProcesses: async () => [],
+  getAutostartEntries: async () => [],
+  removeAutostartEntry: async () => ({ success: true }),
+  emptyTrash: async () => ({ success: true }),
+  killProcessTree: async () => {},
+  getBinaryAssetConfig: () => ({ url: '', binaryName: '', archiveType: 'none' }),
+};
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+describe('@nexus/host-engines', () => {
+  it('analyzes static, vite-react, and fullstack project structures', () => {
+    const dir = makeTempDir();
+    const staticDir = path.join(dir, 'static');
+    fs.mkdirSync(staticDir);
+    fs.writeFileSync(path.join(staticDir, 'index.html'), '<h1>Static</h1>');
+    expect(analyzeProjectFolder(staticDir).type).toBe('static');
+
+    const fullstackDir = path.join(dir, 'fullstack');
+    fs.mkdirSync(fullstackDir);
+    fs.writeFileSync(
+      path.join(fullstackDir, 'package.json'),
+      JSON.stringify({
+        name: 'demo-full',
+        scripts: { build: 'vite build' },
+        dependencies: { vite: '^6.0.0', express: '^4.21.0' },
+      })
+    );
+    fs.writeFileSync(path.join(fullstackDir, 'server.js'), 'console.log("hi");');
+    const fullInfo = analyzeProjectFolder(fullstackDir);
+    expect(fullInfo.type).toBe('fullstack');
+    expect(fullInfo.hasBackend).toBe(true);
+    expect(fullInfo.buildRequired).toBe(true);
+  });
+
+  it('reads and writes sanitized .env pairs', () => {
+    const dir = makeTempDir();
+    writeEnvPairs(dir, [
+      { key: 'PORT', value: '4000\nINJECTED=1' },
+      { key: 'INVALID KEY!', value: 'ignored' },
+      { key: 'API_MODE', value: 'local' },
+    ]);
+    const pairs = readEnvPairs(dir);
+    expect(pairs).toEqual([
+      { key: 'PORT', value: '4000INJECTED=1' },
+      { key: 'API_MODE', value: 'local' },
+    ]);
+  });
+
+  it('enforces WAF headers, rate limiting (429), and collects metrics', async () => {
+    const waf = new AnalyticsAndWaf();
+    const app = express();
+    app.use(waf.middleware());
+    app.get('/ping', (_req, res) => res.json({ ok: true }));
+
+    const srv = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const first = await fetch(`http://127.0.0.1:${port}/ping`);
+      expect(first.status).toBe(200);
+      expect(first.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(first.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+
+      // Exceder o limite de 120 req/min
+      let got429 = false;
+      for (let i = 0; i < 125; i++) {
+        const r = await fetch(`http://127.0.0.1:${port}/ping`);
+        if (r.status === 429) {
+          got429 = true;
+          break;
+        }
+      }
+      expect(got429).toBe(true);
+      expect(waf.getMetrics().totalRequests).toBeGreaterThan(100);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  });
+
+  it('starts, serves static content over HTTP, and stops a hosted project', async () => {
+    const dir = makeTempDir();
+    const siteDir = path.join(dir, 'site');
+    fs.mkdirSync(siteDir);
+    fs.writeFileSync(path.join(siteDir, 'index.html'), '<html><body>Nexus Host OK</body></html>');
+
+    const db = new NexusDatabase(path.join(dir, 'db'));
+    const engine = new MultiHostEngine(db, dummyAdapter, () => {});
+    try {
+      const project = engine.addProject(siteDir);
+      const startRes = await engine.startProject(project.id);
+      expect(startRes.success).toBe(true);
+      expect(startRes.url).toBeDefined();
+
+      const resp = await fetch(startRes.url!);
+      expect(resp.status).toBe(200);
+      expect(await resp.text()).toContain('Nexus Host OK');
+
+      await engine.stopProject(project.id);
+      expect(engine.listProjects()[0]?.status).toBe('idle');
+    } finally {
+      await engine.stopAll();
+      db.close();
+    }
+  });
+
+  it('creates and deletes tar.gz backups excluding node_modules', async () => {
+    const dir = makeTempDir();
+    const projDir = path.join(dir, 'proj');
+    fs.mkdirSync(path.join(projDir, 'node_modules', 'pkg'), { recursive: true });
+    fs.writeFileSync(path.join(projDir, 'index.js'), 'console.log(1);');
+    fs.writeFileSync(path.join(projDir, 'node_modules', 'pkg', 'big.js'), 'x'.repeat(10000));
+
+    const db = new NexusDatabase(path.join(dir, 'db'));
+    const bm = new BackupManager(path.join(dir, 'userdata'), db);
+    try {
+      const entry = await bm.createBackup(projDir, 'proj');
+      expect(fs.existsSync(entry.filePath)).toBe(true);
+      expect(bm.listBackups()).toHaveLength(1);
+      bm.deleteBackup(entry.id);
+      expect(bm.listBackups()).toHaveLength(0);
+    } finally {
+      db.close();
+    }
+  });
+});

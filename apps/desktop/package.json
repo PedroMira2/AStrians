@@ -1,0 +1,98 @@
+{
+  "name": "@nexus/desktop",
+  "version": "0.1.0-mvp",
+  "description": "AStrians Nexus — Plataforma desktop modular proprietária (Beta) para gestão de sistema, segurança, cloud host e extensões IA.",
+  "homepage": "https://github.com/PedroMira2/AStrians",
+  "author": "Pedro Mira / AStrians",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --outfile=dist-electron/main.cjs --external:electron --external:express --external:cors --external:http-proxy-middleware && esbuild electron/preload.ts --bundle --platform=node --format=cjs --outfile=dist-electron/preload.cjs --external:electron",
+    "dev": "concurrently -k \"vite\" \"npm run build:electron && wait-on tcp:5173 && electron .\"",
+    "build": "vite build && npm run build:electron",
+    "typecheck": "tsc --noEmit",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:linux": "npm run build && electron-builder --linux AppImage deb"
+  },
+  "dependencies": {
+    "@nexus/ai-gateway": "*",
+    "@nexus/cloud-sync": "*",
+    "@nexus/contracts": "*",
+    "@nexus/database": "*",
+    "@nexus/host-engines": "*",
+    "@nexus/invest-core": "*",
+    "@nexus/media-capture": "*",
+    "@nexus/re-core": "*",
+    "@nexus/security-engines": "*",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "http-proxy-middleware": "^3.0.3",
+    "lucide-react": "^0.475.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.2",
+    "electron": "35.7.5",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.2",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.0",
+    "vite": "^6.1.0",
+    "wait-on": "^8.0.2"
+  },
+  "build": {
+    "appId": "com.astrians.nexus",
+    "productName": "AStrians Nexus",
+    "electronVersion": "35.7.5",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../../sidecars/voice-python",
+        "to": "voice-python",
+        "filter": ["server.py", "requirements.txt"]
+      },
+      {
+        "from": "build",
+        "to": "build",
+        "filter": ["icon.png", "icon.ico"]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": ["nsis", "portable", "zip"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AStrians Nexus"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "target": ["AppImage", "deb"],
+      "executableName": "astrians-nexus",
+      "artifactName": "AStrians-Nexus-${version}-${arch}.${ext}",
+      "category": "Utility"
+    }
+  }
+}
