@@ -43,6 +43,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     behaviorShield: true,
   },
   vocalisCompletedIds: [],
+  autoCheckUpdates: true,
+  updateFeedUrl: '',
   customWorkspaceRoot: '',
   hostAutoRestart: false,
 };

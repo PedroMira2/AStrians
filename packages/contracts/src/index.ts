@@ -420,6 +420,8 @@ export interface AppSettings {
   vocalisCompletedIds?: number[];
   customWorkspaceRoot?: string;
   hostAutoRestart?: boolean;
+  autoCheckUpdates?: boolean;
+  updateFeedUrl?: string;
 }
 
 export interface HostedHealthCheckResult {

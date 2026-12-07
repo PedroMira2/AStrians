@@ -54,3 +54,64 @@ jobs:
             apps/desktop/dist-installer/*.exe
             apps/desktop/dist-installer/*.AppImage
             apps/desktop/dist-installer/*.deb
+
+  publish-release:
+    needs: package-release
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate update-manifest.json and rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          from datetime import datetime, timezone
+
+          assets_dir = pathlib.Path("release-assets")
+          repo = os.environ["GITHUB_REPOSITORY"]
+          ref_name = os.environ.get("GITHUB_REF_NAME", "main")
+          run_num = os.environ.get("GITHUB_RUN_NUMBER", "1")
+          is_tag = os.environ.get("GITHUB_REF_TYPE") == "tag"
+          tag = ref_name if is_tag else "v0.1.0-beta"
+          version = ref_name.lstrip("v") if is_tag else f"0.1.0-beta.{run_num}"
+
+          items = []
+          for p in sorted(assets_dir.iterdir()):
+              if not p.is_file() or p.name == "update-manifest.json":
+                  continue
+              sha = hashlib.sha256(p.read_bytes()).hexdigest()
+              plat = "win32" if p.suffix.lower() == ".exe" else "linux"
+              items.append({
+                  "name": p.name,
+                  "platform": plat,
+                  "size": p.stat().st_size,
+                  "sha256": sha,
+                  "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{p.name}",
+              })
+
+          manifest = {
+              "version": version,
+              "tag_name": tag,
+              "commit": os.environ.get("GITHUB_SHA", ""),
+              "published_at": datetime.now(timezone.utc).isoformat(),
+              "html_url": f"https://github.com/{repo}/releases/tag/{tag}",
+              "assets": items,
+          }
+          (assets_dir / "update-manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+          print("Generated manifest for version:", version, "assets:", len(items))
+          PY
+
+          TAG="v0.1.0-beta"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "AStrians Nexus Beta ($TAG)" --notes "Build automático a partir da branch ${{ github.ref_name }} (commit ${{ github.sha }})." --latest
+          gh release upload "$TAG" release-assets/* --clobber

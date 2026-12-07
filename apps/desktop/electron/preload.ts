@@ -24,6 +24,7 @@ import type {
 } from '@nexus/contracts';
 import type { EnvPair } from '@nexus/host-engines';
 import type { InstallerRunOptions, InstallerRunResult, InstallerSystemInfo } from './installerIpc.js';
+import type { UpdateCheckResult, UpdateDownloadResult } from './updater.js';
 
 function subscribe<K extends keyof NexusEventMap>(
   channel: K,
@@ -167,7 +168,22 @@ const nexusApi = {
   syncPushRemote: (provider: 'pocketbase' | 'supabase', remoteUrl: string, authToken: string) =>
     ipcRenderer.invoke('sync:push-remote', provider, remoteUrl, authToken),
 
-  checkUpdates: () => ipcRenderer.invoke('app:check-updates'),
+  checkUpdates: () => ipcRenderer.invoke('app:check-updates') as Promise<UpdateCheckResult>,
+  installUpdate: () => ipcRenderer.invoke('app:install-update') as Promise<UpdateDownloadResult>,
+  onUpdateStatus: (cb: (payload: UpdateCheckResult) => void): (() => void) => {
+    const handler = (_e: IpcRendererEvent, payload: UpdateCheckResult) => cb(payload);
+    ipcRenderer.on('app:update-status', handler);
+    return () => {
+      ipcRenderer.removeListener('app:update-status', handler);
+    };
+  },
+  onUpdateProgress: (cb: (payload: { percent: number; message: string }) => void): (() => void) => {
+    const handler = (_e: IpcRendererEvent, payload: { percent: number; message: string }) => cb(payload);
+    ipcRenderer.on('app:update-progress', handler);
+    return () => {
+      ipcRenderer.removeListener('app:update-progress', handler);
+    };
+  },
 
   // Eventos adicionais
   onSecurityThreat: (cb: (payload: NexusEventMap['security:threat']) => void) => subscribe('security:threat', cb),

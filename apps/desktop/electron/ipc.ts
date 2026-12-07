@@ -83,7 +83,7 @@ import type { SecretsVault } from './kernel/secretsVault.js';
 import type { TaskManager } from './kernel/taskManager.js';
 import type { CaptureBrowserManager } from './sidecars/captureWindow.js';
 import type { VoiceSidecarManager } from './sidecars/voiceSidecar.js';
-import { checkAppUpdates } from './updater.js';
+import { checkAppUpdates, downloadAndApplyUpdate } from './updater.js';
 import { resolveEffectiveProjectsRoot } from './workspaceRoot.js';
 
 export interface KernelContext {
@@ -198,7 +198,7 @@ export function registerIpcHandlers(ctx: KernelContext): void {
 
   ipcMain.handle('vault:set-secret', (_e, key: unknown, value: unknown) => {
     const validKey = assertNonEmptyString(key, 'key', 64);
-    if (!['GEMINI_API_KEY', 'ELEVENLABS_API_KEY', 'HF_TOKEN'].includes(validKey)) {
+    if (!['GEMINI_API_KEY', 'ELEVENLABS_API_KEY', 'HF_TOKEN', 'GITHUB_UPDATE_TOKEN'].includes(validKey)) {
       throw new Error(`Chave de segredo não permitida: ${validKey}`);
     }
     const strVal = typeof value === 'string' ? value : '';
@@ -822,7 +822,27 @@ export function registerIpcHandlers(ctx: KernelContext): void {
     );
   });
 
-  ipcMain.handle('app:check-updates', () => checkAppUpdates());
+  ipcMain.handle('app:check-updates', () => {
+    const settings = ctx.db.getSettings();
+    return checkAppUpdates({
+      feedUrl: settings.updateFeedUrl || undefined,
+      token: ctx.vault.getSecret('GITHUB_UPDATE_TOKEN') ?? undefined,
+    });
+  });
+
+  ipcMain.handle('app:install-update', () => {
+    const settings = ctx.db.getSettings();
+    return downloadAndApplyUpdate({
+      feedUrl: settings.updateFeedUrl || undefined,
+      token: ctx.vault.getSecret('GITHUB_UPDATE_TOKEN') ?? undefined,
+      onProgress: (percent, message) => {
+        const win = ctx.getWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('app:update-progress', { percent, message });
+        }
+      },
+    });
+  });
 
   // --- Fase 4: Canivete Suíço Pro, MeuCCleaner, AvastClone & AStriansBase ---
   ipcMain.handle('toolkit:health', () => {

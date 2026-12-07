@@ -84,6 +84,7 @@ export const SettingsView: React.FC<Props> = ({
   const [geminiKey, setGeminiKey] = useState('');
   const [elevenKey, setElevenKey] = useState('');
   const [hfToken, setHfToken] = useState('');
+  const [githubToken, setGithubToken] = useState('');
   const [vaultNotice, setVaultNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [migrationPreview, setMigrationPreview] = useState<LegacyMigrationPreview | null>(null);
   const [migrationResult, setMigrationResult] = useState<LegacyMigrationResult | null>(null);
@@ -91,6 +92,7 @@ export const SettingsView: React.FC<Props> = ({
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncNotice, setSyncNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updateDownloadReady, setUpdateDownloadReady] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   useEffect(() => {
@@ -128,7 +130,7 @@ export const SettingsView: React.FC<Props> = ({
   }, [modules, moduleQuery]);
 
   const handleSaveVaultKey = async (
-    keyName: 'GEMINI_API_KEY' | 'ELEVENLABS_API_KEY' | 'HF_TOKEN',
+    keyName: 'GEMINI_API_KEY' | 'ELEVENLABS_API_KEY' | 'HF_TOKEN' | 'GITHUB_UPDATE_TOKEN',
     value: string,
     clearInput: () => void,
     label: string
@@ -280,6 +282,40 @@ export const SettingsView: React.FC<Props> = ({
                     onClick={() => void handleSaveVaultKey('HF_TOKEN', hfToken, () => setHfToken(''), 'HF_TOKEN')}
                   >
                     Guardar HF
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="nx-vault-github" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                  GITHUB_UPDATE_TOKEN (Opcional — Auto-Update de Repositório Privado)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="nx-vault-github"
+                    type="password"
+                    value={githubToken}
+                    onChange={(e) => setGithubToken(e.target.value)}
+                    placeholder={
+                      vaultInfo.configuredKeys.includes('GITHUB_UPDATE_TOKEN')
+                        ? 'Configurado no cofre — introduza para substituir'
+                        : 'Token GitHub de leitura (releases)...'
+                    }
+                    className="nx-input flex-1 min-w-[240px]"
+                  />
+                  <Button
+                    variant="secondary"
+                    loading={busyAction === 'GITHUB_UPDATE_TOKEN'}
+                    onClick={() =>
+                      void handleSaveVaultKey(
+                        'GITHUB_UPDATE_TOKEN',
+                        githubToken,
+                        () => setGithubToken(''),
+                        'GITHUB_UPDATE_TOKEN'
+                      )
+                    }
+                  >
+                    Guardar GitHub
                   </Button>
                 </div>
               </div>
@@ -653,6 +689,7 @@ export const SettingsView: React.FC<Props> = ({
                     try {
                       const res = await window.nexus.checkUpdates();
                       setUpdateMsg(`${res.currentVersion}: ${res.message}`);
+                      setUpdateDownloadReady(Boolean(res.updateAvailable && res.downloadUrl));
                     } finally {
                       setBusyAction(null);
                     }
@@ -661,6 +698,27 @@ export const SettingsView: React.FC<Props> = ({
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Verificar Atualizações</span>
                 </Button>
+                {updateDownloadReady && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={busyAction === 'install-update'}
+                    onClick={async () => {
+                      setBusyAction('install-update');
+                      try {
+                        const res = await window.nexus.installUpdate();
+                        setUpdateMsg(res.message);
+                      } catch (err) {
+                        setUpdateMsg(err instanceof Error ? err.message : 'Falha ao descarregar atualização.');
+                      } finally {
+                        setBusyAction(null);
+                      }
+                    }}
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Atualizar Agora</span>
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -735,22 +793,46 @@ export const SettingsView: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-6 pt-2 border-t border-[color:var(--nx-border)] text-xs">
-              <div className="flex items-center gap-2.5">
-                <SwitchToggle
-                  checked={settings.antiSleep}
-                  label="Modo Anti-Suspensão (24/7)"
-                  onToggle={(next) => void onSaveSettings({ antiSleep: next })}
-                />
-                <span className="text-[color:var(--nx-text-secondary)]">Modo Anti-Suspensão (24/7)</span>
+            <div className="space-y-3 pt-2 border-t border-[color:var(--nx-border)] text-xs">
+              <div className="flex flex-wrap gap-6">
+                <div className="flex items-center gap-2.5">
+                  <SwitchToggle
+                    checked={settings.autoCheckUpdates !== false}
+                    label="Verificar atualizações do GitHub automaticamente"
+                    onToggle={(next) => void onSaveSettings({ autoCheckUpdates: next })}
+                  />
+                  <span className="text-[color:var(--nx-text-secondary)]">Auto-verificar atualizações ao iniciar</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <SwitchToggle
+                    checked={settings.antiSleep}
+                    label="Modo Anti-Suspensão (24/7)"
+                    onToggle={(next) => void onSaveSettings({ antiSleep: next })}
+                  />
+                  <span className="text-[color:var(--nx-text-secondary)]">Modo Anti-Suspensão (24/7)</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <SwitchToggle
+                    checked={settings.minimizeToTray}
+                    label="Minimizar para Bandeja do Sistema"
+                    onToggle={(next) => void onSaveSettings({ minimizeToTray: next })}
+                  />
+                  <span className="text-[color:var(--nx-text-secondary)]">Minimizar para Bandeja do Sistema</span>
+                </div>
               </div>
-              <div className="flex items-center gap-2.5">
-                <SwitchToggle
-                  checked={settings.minimizeToTray}
-                  label="Minimizar para Bandeja do Sistema"
-                  onToggle={(next) => void onSaveSettings({ minimizeToTray: next })}
+
+              <div>
+                <label htmlFor="nx-update-feed-url" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                  Canal personalizado de Releases / Manifesto JSON (opcional)
+                </label>
+                <input
+                  id="nx-update-feed-url"
+                  type="text"
+                  value={settings.updateFeedUrl ?? ''}
+                  onChange={(e) => void onSaveSettings({ updateFeedUrl: e.target.value })}
+                  placeholder="https://api.github.com/repos/PedroMira2/AStrians/releases/latest"
+                  className="nx-input font-mono text-xs w-full"
                 />
-                <span className="text-[color:var(--nx-text-secondary)]">Minimizar para Bandeja do Sistema</span>
               </div>
             </div>
 

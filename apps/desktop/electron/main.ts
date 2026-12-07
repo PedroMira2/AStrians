@@ -32,6 +32,7 @@ import { createPlatformAdapter } from './platform/index.js';
 import { CaptureBrowserManager } from './sidecars/captureWindow.js';
 import { VoiceSidecarManager } from './sidecars/voiceSidecar.js';
 import { registerInstallerIpcHandlers } from './installerIpc.js';
+import { checkAppUpdates } from './updater.js';
 import { resolveEffectiveProjectsRoot } from './workspaceRoot.js';
 
 let mainWindow: BrowserWindow | null = null;
@@ -46,6 +47,8 @@ let pocketbaseManager: PocketBaseManager | null = null;
 let tray: Tray | null = null;
 let powerBlockerId: number | null = null;
 let isQuitting = false;
+let updateStartupTimer: ReturnType<typeof setTimeout> | null = null;
+let updateIntervalTimer: ReturnType<typeof setInterval> | null = null;
 
 function resolveAppIconPath(): string | undefined {
   const candidates = [
@@ -413,10 +416,42 @@ app.whenReady().then(() => {
   });
 
   mainWindow = createMainWindow();
+
+  const runSilentUpdateCheck = async () => {
+    try {
+      const cfg = db?.getSettings();
+      if (!cfg || cfg.autoCheckUpdates === false) return;
+      const res = await checkAppUpdates({
+        feedUrl: cfg.updateFeedUrl || undefined,
+        token: vault.getSecret('GITHUB_UPDATE_TOKEN') ?? undefined,
+      });
+      if (res.updateAvailable) {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('app:update-status', res);
+        }
+        await notifier.notify(
+          `Atualização v${res.latestVersion ?? ''} Disponível`,
+          'Nova versão do AStrians Nexus pronta para instalar em 1 clique.',
+          'info'
+        );
+      }
+    } catch {
+      // Silencioso offline
+    }
+  };
+
+  updateStartupTimer = setTimeout(() => {
+    void runSilentUpdateCheck();
+  }, 4000);
+  updateIntervalTimer = setInterval(() => {
+    void runSilentUpdateCheck();
+  }, 6 * 60 * 60 * 1000);
 });
 
 app.on('before-quit', async () => {
   isQuitting = true;
+  if (updateStartupTimer) clearTimeout(updateStartupTimer);
+  if (updateIntervalTimer) clearInterval(updateIntervalTimer);
   applyPowerSettings(false);
   scheduler?.stopAll();
   shieldManager?.stop();

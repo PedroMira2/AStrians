@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AppSettings, AuditLogEntry, HostedProject, ModuleManifest, SystemStats, TaskRecord } from '@nexus/contracts';
+import type { UpdateCheckResult } from '../electron/updater.js';
 import { CommandPalette, type PaletteItem } from './components/CommandPalette.js';
 import { ModuleErrorBoundary } from './components/ModuleErrorBoundary.js';
 import { Notice } from './components/ui/Notice.js';
@@ -76,6 +77,8 @@ export const App: React.FC = () => {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [hostLogs, setHostLogs] = useState<Array<{ time: string; category: string; message: string }>>([]);
   const [threatAlert, setThreatAlert] = useState<{ text: string; filePath: string } | null>(null);
+  const [updateAlert, setUpdateAlert] = useState<UpdateCheckResult | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<{ percent: number; message: string } | null>(null);
   const [settings, setSettings] = useState<AppSettings>({
     theme: 'system',
     enabledModules: {
@@ -148,6 +151,12 @@ export const App: React.FC = () => {
         filePath: ev.threat.filePath,
       });
     });
+    const unsubUpdate = window.nexus.onUpdateStatus((res) => {
+      if (res.updateAvailable) setUpdateAlert(res);
+    });
+    const unsubUpdateProg = window.nexus.onUpdateProgress((ev) => {
+      setUpdateProgress(ev);
+    });
 
     return () => {
       clearInterval(timer);
@@ -155,6 +164,8 @@ export const App: React.FC = () => {
       unsubHost();
       unsubAudit();
       unsubThreat();
+      unsubUpdate();
+      unsubUpdateProg();
     };
   }, []);
 
@@ -538,6 +549,39 @@ export const App: React.FC = () => {
 
         <main id="nx-main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 focus:outline-none">
           <div className="max-w-6xl mx-auto space-y-4">
+            {updateAlert?.updateAvailable && (
+              <Notice tone="info" title={`Atualização v${updateAlert.latestVersion ?? ''} disponível`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {updateProgress
+                      ? `${updateProgress.message} (${updateProgress.percent}%)`
+                      : updateAlert.message}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    {updateAlert.downloadUrl && !updateProgress && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setUpdateProgress({ percent: 5, message: 'A iniciar descarga...' });
+                          try {
+                            await window.nexus.installUpdate();
+                          } catch {
+                            setUpdateProgress(null);
+                          }
+                        }}
+                        className="underline font-medium"
+                      >
+                        Atualizar e Reiniciar
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setUpdateAlert(null)} className="underline font-medium">
+                      Dispensar
+                    </button>
+                  </div>
+                </div>
+              </Notice>
+            )}
+
             {threatAlert && (
               <Notice tone="error" title="Alerta do Escudo em Tempo Real">
                 <div className="flex flex-wrap items-center justify-between gap-2">

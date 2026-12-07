@@ -24,7 +24,7 @@ import { SecretsVault } from '../electron/kernel/secretsVault.js';
 import { TaskManager } from '../electron/kernel/taskManager.js';
 import { LinuxPlatformAdapter } from '../electron/platform/linux.js';
 import { WindowsPlatformAdapter } from '../electron/platform/windows.js';
-import { checkAppUpdates, isNewerVersion } from '../electron/updater.js';
+import { checkAppUpdates, downloadAndApplyUpdate, isNewerVersion } from '../electron/updater.js';
 import { copyInstallTree, detectOsLabel, inspectInstallerSystem } from '../electron/installerIpc.js';
 import { resolveEffectiveProjectsRoot } from '../electron/workspaceRoot.js';
 
@@ -170,29 +170,67 @@ describe('apps/desktop kernel & platform adapters', () => {
 
   it('checkAppUpdates compara versões SemVer contra manifesto HTTP JSON offline', async () => {
     expect(isNewerVersion('0.2.0', '0.1.0')).toBe(true);
+    expect(isNewerVersion('0.1.0-beta.5', '0.1.0-beta.4')).toBe(true);
+    expect(isNewerVersion('0.1.0-beta.1', '0.1.0-mvp')).toBe(true);
     expect(isNewerVersion('0.1.0', '0.1.0')).toBe(false);
     expect(isNewerVersion('0.0.9', '0.1.0')).toBe(false);
 
-    let mockTag = 'v0.2.0';
-    const srv = http.createServer((_req, res) => {
+    const payloadBytes = Buffer.from('ASTRIANS-NEXUS-UPDATE-MOCK-BINARY', 'utf8');
+    const cryptoMod = await import('node:crypto');
+    const payloadSha = cryptoMod.createHash('sha256').update(payloadBytes).digest('hex');
+
+    let mockTag = '0.2.0-beta.10';
+    let addrPort = 0;
+    const srv = http.createServer((req, res) => {
+      if (req.url === '/download.exe' || req.url === '/download.AppImage') {
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Content-Length': String(payloadBytes.length),
+        });
+        res.end(payloadBytes);
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
           tag_name: mockTag,
           html_url: 'https://releases.local/nexus/v0.2.0',
+          assets: [
+            {
+              name: process.platform === 'win32' ? 'AStrians-Nexus-Setup-0.2.0.exe' : 'AStrians-Nexus-0.2.0-x86_64.AppImage',
+              platform: process.platform === 'win32' ? 'win32' : 'linux',
+              size: payloadBytes.length,
+              sha256: payloadSha,
+              browser_download_url: `http://127.0.0.1:${addrPort}${process.platform === 'win32' ? '/download.exe' : '/download.AppImage'}`,
+            },
+          ],
         })
       );
     });
     await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
-    const addr = srv.address() as { port: number };
-    const feedUrl = `http://127.0.0.1:${addr.port}/latest.json`;
+    addrPort = (srv.address() as { port: number }).port;
+    const feedUrl = `http://127.0.0.1:${addrPort}/latest.json`;
 
     try {
       const avail = await checkAppUpdates({ feedUrl, currentVersion: '0.1.0', allowDevCheck: true });
       expect(avail.status).toBe('update-available');
       expect(avail.updateAvailable).toBe(true);
-      expect(avail.latestVersion).toBe('0.2.0');
-      expect(avail.releaseUrl).toBe('https://releases.local/nexus/v0.2.0');
+      expect(avail.latestVersion).toBe('0.2.0-beta.10');
+      expect(avail.downloadUrl).toContain(`127.0.0.1:${addrPort}`);
+
+      const dlDir = makeTempDir();
+      const progEvents: number[] = [];
+      const downloaded = await downloadAndApplyUpdate({
+        feedUrl,
+        currentVersion: '0.1.0',
+        allowDevCheck: true,
+        downloadDir: dlDir,
+        applyUpdate: false,
+        onProgress: (pct) => progEvents.push(pct),
+      });
+      expect(downloaded.ok).toBe(true);
+      expect(fs.existsSync(downloaded.filePath)).toBe(true);
+      expect(progEvents.at(-1)).toBe(100);
 
       mockTag = 'v0.1.0';
       const upToDate = await checkAppUpdates({ feedUrl, currentVersion: '0.1.0', allowDevCheck: true });
