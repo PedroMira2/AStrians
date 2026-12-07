@@ -557,7 +557,11 @@ describe('@nexus/media-capture', () => {
       expect(service.cancelActiveDownload()).toBe(true);
       await expect(pending).rejects.toThrow(MediaCaptureCanceledError);
       const elapsed = Date.now() - startedAt;
-      expect(elapsed).toBeGreaterThanOrEqual(1300);
+      // Windows libuv terminates child processes immediately via TerminateProcess on kill('SIGTERM'),
+      // while POSIX systems trap SIGTERM and require the 1500ms SIGKILL escalation fallback.
+      if (process.platform !== 'win32') {
+        expect(elapsed).toBeGreaterThanOrEqual(1300);
+      }
       expect(elapsed).toBeLessThan(5000);
       expect(fs.existsSync(expectedOut)).toBe(false);
       expect(service.cancelActiveDownload()).toBe(false);
