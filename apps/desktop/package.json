@@ -3,7 +3,7 @@
   "version": "0.1.0-mvp",
   "description": "AStrians Nexus — Plataforma desktop modular proprietária (Beta) para gestão de sistema, segurança, cloud host e extensões IA.",
   "homepage": "https://github.com/PedroMira2/AStrians",
-  "author": "Pedro Mira / AStrians",
+  "author": "Pedro Mira <dev@astrians.local>",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
@@ -93,6 +93,7 @@
     },
     "linux": {
       "icon": "build/icon.png",
+      "maintainer": "Pedro Mira <dev@astrians.local>",
       "target": ["AppImage", "deb"],
       "executableName": "astrians-nexus",
       "artifactName": "AStrians-Nexus-${version}-${arch}.${ext}",
