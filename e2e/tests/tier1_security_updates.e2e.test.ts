@@ -408,4 +408,15 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
     expect(res.items.some((i) => i.source === 'Flatpak' && i.name === 'org.mozilla.firefox')).toBe(true);
     expect(res.warnings.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('16. [F5] core:save-settings repaints the window background so the titlebar matches the persisted theme', async () => {
+    const backgrounds = harness.electronMock.state.windowBackgrounds;
+    const before = backgrounds.length;
+
+    await harness.invoke('core:save-settings', { theme: 'dark' });
+    expect(backgrounds.slice(before)).toContain('#0b0b0d');
+
+    await harness.invoke('core:save-settings', { theme: 'light' });
+    expect(backgrounds.slice(before)).toContain('#f7f7f5');
+  });
 });

@@ -53,6 +53,13 @@
     font-family: var(--nx-font-mono);
   }
 
+  .nx-raised {
+    background-color: var(--nx-bg-raised);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-lg);
+    box-shadow: var(--nx-raised-shadow);
+  }
+
   .nx-kicker {
     font-size: 0.6875rem;
     line-height: 1rem;
@@ -63,6 +70,8 @@
   }
 
   .nx-kpi {
+    font-size: var(--nx-kpi-size);
+    line-height: var(--nx-kpi-line);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.025em;
     color: var(--nx-text-primary);
@@ -106,4 +115,56 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(nx-view) {
+    animation: nx-view-out 120ms ease-out both;
+  }
+
+  ::view-transition-new(nx-view) {
+    animation: nx-view-in 160ms ease-out both;
+  }
+}
+
+@keyframes nx-view-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes nx-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nx-view {
+  view-transition-name: nx-view;
+}
+
+.nx-map-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-sm);
+  background-color: var(--nx-bg-surface);
+  color: var(--nx-text-secondary);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.nx-map-label[data-kind='core'] {
+  border-color: var(--nx-accent);
+  color: var(--nx-accent-fg);
 }

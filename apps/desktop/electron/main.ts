@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, Menu, Tray, nativeImage, powerSaveBlocker, session } from 'electron';
+import { app, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, powerSaveBlocker, session } from 'electron';
 import { AIGatewayService } from '@nexus/ai-gateway';
 import { CloudSyncService } from '@nexus/cloud-sync';
 import { NexusDatabase } from '@nexus/database';
@@ -58,9 +58,36 @@ function resolveAppIconPath(): string | undefined {
   return candidates.find((p) => p && fs.existsSync(p));
 }
 
+function applyWindowTheme(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const { background, dark } = resolveWindowTheme();
+  mainWindow.setBackgroundColor(background);
+  if (process.platform === 'win32') {
+    try {
+      mainWindow.setTitleBarOverlay({
+        color: background,
+        symbolColor: dark ? '#f4f4f2' : '#141413',
+        height: 48,
+      });
+    } catch {
+      // Older Windows builds may not support runtime overlay updates.
+    }
+  }
+}
+
+function resolveWindowTheme(): { background: string; dark: boolean } {
+  const theme = db?.getSettings().theme ?? 'system';
+  const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors);
+  return { background: dark ? '#0b0b0d' : '#f7f7f5', dark };
+}
+
 function createMainWindow(): BrowserWindow {
   const appRoot = app.getAppPath();
   const iconPath = resolveAppIconPath();
+  const { background, dark } = resolveWindowTheme();
+  // Only Windows gets the integrated title bar for now: Linux WCO depends on the
+  // desktop environment and would need its own window-control implementation.
+  const useTitleBarOverlay = process.platform === 'win32';
   const win = new BrowserWindow({
     width: 1320,
     height: 840,
@@ -68,7 +95,17 @@ function createMainWindow(): BrowserWindow {
     minHeight: 640,
     title: 'AStrians Nexus',
     icon: iconPath,
-    backgroundColor: '#0f172a',
+    backgroundColor: background,
+    ...(useTitleBarOverlay
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: {
+            color: background,
+            symbolColor: dark ? '#f4f4f2' : '#141413',
+            height: 48,
+          },
+        }
+      : {}),
     show: false,
     webPreferences: {
       preload: path.join(appRoot, 'dist-electron', 'preload.cjs'),
@@ -388,6 +425,7 @@ app.whenReady().then(() => {
     tunnelManager,
     pocketbaseManager,
     applyPowerSettings,
+    applyWindowTheme,
     getWindow: () => mainWindow,
     defaultProjectsRoot,
     userDataDir,

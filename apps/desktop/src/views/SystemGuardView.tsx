@@ -43,9 +43,12 @@ import {
   Notice,
   PageHeader,
   Panel,
+  SkeletonRows,
   Tabs,
+  useToast,
   type TabItem,
 } from '../components/ui/index.js';
+import { formatTime } from '../lib/format.js';
 
 export type SystemSubTab =
   | 'cleaner'
@@ -70,7 +73,8 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
+const SystemGuardViewInner: React.FC<Props> = ({ requestedTab }) => {
+  const { toast } = useToast();
   const [tab, setTab] = useState<SystemSubTab>('cleaner');
 
   const [targets, setTargets] = useState<CleanTarget[]>([]);
@@ -82,6 +86,8 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
   const [dupFolder, setDupFolder] = useState('');
   const [dupLoading, setDupLoading] = useState(false);
   const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
+  const [dupNotice, setDupNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [pendingDuplicateFile, setPendingDuplicateFile] = useState<{ groupId: string; file: string } | null>(null);
 
   const [shredPath, setShredPath] = useState('');
   const [shredding, setShredding] = useState(false);
@@ -101,10 +107,12 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
 
   const [autostart, setAutostart] = useState<Array<{ name: string; command: string; location: string; removable: boolean }>>([]);
   const [autostartQuery, setAutostartQuery] = useState('');
-  const [startupMsg, setStartupMsg] = useState<string | null>(null);
   const [confirmTrashOpen, setConfirmTrashOpen] = useState(false);
   const [pendingAutostartRemove, setPendingAutostartRemove] = useState<{ name: string; location: string } | null>(null);
-  const [guardError, setGuardError] = useState<string | null>(null);
+  const [bootLoading, setBootLoading] = useState(true);
+  const [bootError, setBootError] = useState<{ message: string; failed: string[] } | null>(null);
+  const [targetsLoading, setTargetsLoading] = useState(false);
+  const [updatesError, setUpdatesError] = useState<string | null>(null);
 
   // MeuCCleaner & AvastClone extras
   const [shields, setShields] = useState<ShieldStatus | null>(null);
@@ -114,7 +122,6 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
 
   const [antiTrack, setAntiTrack] = useState<AntiTrackItem[]>([]);
   const [antiSelected, setAntiSelected] = useState<Set<string>>(new Set());
-  const [antiMsg, setAntiMsg] = useState<string | null>(null);
   const [orphans, setOrphans] = useState<OrphanEntry[]>([]);
 
   const [eventLogs, setEventLogs] = useState<SystemEventLogEntry[]>([]);
@@ -123,12 +130,19 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
   const [updatesMeta, setUpdatesMeta] = useState<Pick<SoftwareUpdatesResult, 'checkedAt' | 'fromCache' | 'warnings'> | null>(null);
   const [updatesSourceFilter, setUpdatesSourceFilter] = useState<'all' | 'APT' | 'Flatpak' | 'winget'>('all');
   const [updatesQuery, setUpdatesQuery] = useState('');
-  const [updatesNotice, setUpdatesNotice] = useState<string | null>(null);
   const [updatesLoading, setUpdatesLoading] = useState(false);
 
   useEffect(() => {
     if (requestedTab?.tab) setTab(requestedTab.tab);
   }, [requestedTab]);
+
+  const runSafely = async (action: () => Promise<void>, fallbackMessage: string) => {
+        try {
+      await action();
+    } catch (err) {
+      toast({ tone: 'error', text: err instanceof Error ? err.message : fallbackMessage });
+    }
+  };
 
   const loadTargets = async () => {
     const list: CleanTarget[] = await window.nexus.analyzeCleanTargets();
@@ -137,11 +151,13 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
   };
 
   const loadQuarantine = async () => {
-    setQuarantine(await window.nexus.listQuarantine());
+    const items = await window.nexus.listQuarantine();
+    setQuarantine(Array.isArray(items) ? items : []);
   };
 
   const loadAutostart = async () => {
-    setAutostart(await window.nexus.listAutostart());
+    const items = await window.nexus.listAutostart();
+    setAutostart(Array.isArray(items) ? items : []);
   };
 
   const loadPrivacyAndShields = async () => {
@@ -161,7 +177,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
 
   const loadSoftwareUpdates = async (forceRefresh = false) => {
     setUpdatesLoading(true);
-    setUpdatesNotice(null);
+    setUpdatesError(null);
     try {
       const res = await window.nexus.checkSoftwareUpdates(forceRefresh ? { forceRefresh: true } : undefined);
       setSoftwareUpdates(res.items);
@@ -170,18 +186,55 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
         fromCache: res.fromCache,
         warnings: res.warnings,
       });
+    } catch (err) {
+      setUpdatesError(err instanceof Error ? err.message : 'Falha ao verificar atualizações do sistema.');
     } finally {
       setUpdatesLoading(false);
     }
   };
 
+  const loadInitialState = async () => {
+    setBootLoading(true);
+    setBootError(null);
+    const checks: Array<[string, Promise<unknown>]> = [
+      ['targets', loadTargets()],
+      ['quarantine', loadQuarantine()],
+      ['autostart', loadAutostart()],
+      ['privacy', loadPrivacyAndShields()],
+      ['updates', loadSoftwareUpdates()],
+      ['externalAv', window.nexus.externalAvStatus().then(setExtAv).catch(() => setExtAv(null))],
+    ];
+    const outcomes = await Promise.allSettled(checks.map(([, promise]) => promise));
+    const failed = outcomes.flatMap((item, index) =>
+      item.status === 'rejected' ? [checks[index]?.[0] ?? 'unknown'] : []
+    );
+    if (failed.length > 0) {
+      const detail = outcomes
+        .flatMap((item) => (item.status === 'rejected' ? [item.reason] : []))
+        .map((reason) => (reason instanceof Error ? reason.message : String(reason)))
+        .filter(Boolean)
+        .slice(0, 2)
+        .join(' · ');
+      setBootError({
+        message: `${failed.length} de ${checks.length} leituras falharam${detail ? `: ${detail}` : '.'}`,
+        failed,
+      });
+    }
+    setBootLoading(false);
+  };
+
+  const isSectionFailed = (key: string) => bootError?.failed.includes(key) ?? false;
+
+  const sectionUnavailable = (message: string) => (
+    <div className="p-4">
+      <p className="text-xs" style={{ color: 'var(--nx-text-secondary)' }}>
+        {message}
+      </p>
+    </div>
+  );
+
   useEffect(() => {
-    void loadTargets();
-    void loadQuarantine();
-    void loadAutostart();
-    void loadPrivacyAndShields();
-    void loadSoftwareUpdates();
-    void window.nexus.externalAvStatus().then(setExtAv).catch(() => {});
+    void loadInitialState();
   }, []);
 
   const filteredTargets = useMemo(() => {
@@ -216,13 +269,12 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
   const handleRunClean = async () => {
     if (selectedIds.size === 0 || cleaning) return;
     setCleaning(true);
-    setGuardError(null);
-    try {
+        try {
       const res = await window.nexus.cleanTargets(Array.from(selectedIds));
       setCleanResult(res);
       await loadTargets();
     } catch (err) {
-      setGuardError(err instanceof Error ? err.message : 'Falha ao executar limpeza.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao executar limpeza.' });
     } finally {
       setCleaning(false);
     }
@@ -233,11 +285,11 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
     if (!folder) return;
     setDupFolder(folder);
     setDupLoading(true);
-    setGuardError(null);
-    try {
-      setDuplicates(await window.nexus.findDuplicates(folder, 50));
+        try {
+      const groups = await window.nexus.findDuplicates(folder, 50);
+      setDuplicates(Array.isArray(groups) ? groups : []);
     } catch (err) {
-      setGuardError(err instanceof Error ? err.message : 'Falha ao calcular duplicados.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao calcular duplicados.' });
     } finally {
       setDupLoading(false);
     }
@@ -247,13 +299,12 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
     setShredConfirmOpen(false);
     if (!shredPath || shredding) return;
     setShredding(true);
-    setGuardError(null);
-    try {
+        try {
       const res = await window.nexus.shredFile(shredPath);
       setShredResult(res);
       if (res.success) setShredPath('');
     } catch (err) {
-      setGuardError(err instanceof Error ? err.message : 'Falha ao destruir ficheiro.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao destruir ficheiro.' });
     } finally {
       setShredding(false);
     }
@@ -262,11 +313,10 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
   const handleScan = async (customFolder?: string) => {
     setScanning(true);
     setClamNotice(null);
-    setGuardError(null);
-    try {
+        try {
       setScanSummary(await window.nexus.runScan(customFolder));
     } catch (err) {
-      setGuardError(err instanceof Error ? err.message : 'Falha ao executar scan.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao executar scan.' });
     } finally {
       setScanning(false);
     }
@@ -277,8 +327,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
     if (!dir) return;
     setScanning(true);
     setClamNotice(null);
-    setGuardError(null);
-    try {
+        try {
       const res = await window.nexus.runClamScan(dir);
       if (!res.ok) {
         setClamNotice({ tone: 'error', text: res.error ?? 'Falha ao executar clamscan.' });
@@ -292,7 +341,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
         });
       }
     } catch (err) {
-      setGuardError(err instanceof Error ? err.message : 'Falha ao comunicar com ClamAV.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao comunicar com ClamAV.' });
     } finally {
       setScanning(false);
     }
@@ -300,14 +349,49 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
 
   const handleInspectNetwork = async () => {
     setNetLoading(true);
-    setGuardError(null);
-    try {
+        try {
       setNetResult(await window.nexus.inspectNetwork());
     } catch (err) {
-      setGuardError(err instanceof Error ? err.message : 'Falha ao inspecionar rede local.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao inspecionar rede local.' });
     } finally {
       setNetLoading(false);
     }
+  };
+
+  const handleConfirmQuarantineDuplicate = async () => {
+    const target = pendingDuplicateFile;
+    setPendingDuplicateFile(null);
+    if (!target) return;
+    setDupNotice(null);
+    try {
+      const res = await window.nexus.quarantineFile(target.file);
+      if (!res.success) {
+        throw new Error(res.error ?? 'Não foi possível mover o ficheiro para a quarentena.');
+      }
+      setDuplicates((prev) =>
+        prev
+          .map((item) =>
+            item.id === target.groupId ? { ...item, files: item.files.filter((f) => f !== target.file) } : item
+          )
+          .filter((item) => item.files.length > 1)
+      );
+      setDupNotice({
+        tone: 'success',
+        text: `Cópia movida para a quarentena (AES-256-GCM): ${target.file}`,
+      });
+      await loadQuarantine();
+    } catch (err) {
+      setDupNotice({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Falha ao mover a cópia para a quarentena.',
+      });
+    }
+  };
+
+  const handleReloadTargets = async () => {
+    setTargetsLoading(true);
+    await runSafely(loadTargets, 'Falha ao analisar as pastas de limpeza.');
+    setTargetsLoading(false);
   };
 
   const tabItems: TabItem<SystemSubTab>[] = [
@@ -324,7 +408,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
         title="Sistema & Proteção"
         description="Limpeza multiplataforma, duplicados por SHA-256 completo, destruição DoD 5220.22-M, quarentena AES-256-GCM e arranque."
@@ -334,14 +418,23 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
         items={tabItems}
         activeId={tab}
         onChange={(next) => {
-          setGuardError(null);
-          setTab(next);
+                    setTab(next);
         }}
         ariaLabel="Secções de Sistema e Proteção"
         idPrefix="nx-sys"
       />
 
-      {guardError && <Notice tone="error">{guardError}</Notice>}
+
+      {bootError && (
+        <Notice tone="error" title="Falha ao carregar o estado do sistema">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{bootError.message}</span>
+            <Button size="sm" variant="secondary" loading={bootLoading} onClick={() => void loadInitialState()}>
+              Tentar novamente
+            </Button>
+          </div>
+        </Notice>
+      )}
 
       {tab === 'cleaner' && (
         <div
@@ -365,7 +458,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
             />
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => void loadTargets()}>
+              <Button variant="secondary" size="sm" loading={targetsLoading} onClick={() => void handleReloadTargets()}>
                 Reanalisar Pastas
               </Button>
               <Button variant="primary" size="sm" loading={cleaning} onClick={() => void handleRunClean()} disabled={selectedIds.size === 0}>
@@ -381,41 +474,61 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
           )}
 
           <div className="nx-surface overflow-hidden divide-y" style={{ borderColor: 'var(--nx-border)' }}>
-            {filteredTargets.map((t) => (
-              <label
-                key={t.id}
-                className="flex items-center justify-between px-4 py-3 text-sm cursor-pointer hover:bg-[color:var(--nx-bg-hover)] transition-colors"
-                style={{ borderColor: 'var(--nx-border)' }}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <input
-                    type="checkbox"
-                    aria-label={`Selecionar ${t.name}`}
-                    disabled={!t.exists}
-                    checked={selectedIds.has(t.id)}
-                    onChange={(e) => {
-                      const next = new Set(selectedIds);
-                      if (e.target.checked) next.add(t.id);
-                      else next.delete(t.id);
-                      setSelectedIds(next);
-                    }}
-                  />
-                  <div className="min-w-0">
-                    <div className="font-medium text-sm flex items-center gap-2">
-                      <span>{t.name}</span>
-                      <Badge tone="neutral">{t.category}</Badge>
-                    </div>
-                    <div className="text-xs font-mono truncate max-w-xl" style={{ color: 'var(--nx-text-muted)' }}>
-                      {t.path}
+            {bootLoading ? (
+              <div className="p-4">
+                <SkeletonRows rows={6} label="A analisar alvos de limpeza" />
+              </div>
+            ) : isSectionFailed('targets') ? (
+              sectionUnavailable('Não foi possível analisar os alvos de limpeza. Use "Tentar novamente" no aviso acima.')
+            ) : filteredTargets.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  title="Sem alvos de limpeza para este filtro"
+                  description="Nenhuma pasta de cache, log ou navegador corresponde aos critérios atuais."
+                  action={
+                    <Button size="sm" variant="secondary" onClick={() => void handleReloadTargets()}>
+                      Reanalisar pastas
+                    </Button>
+                  }
+                />
+              </div>
+            ) : (
+              filteredTargets.map((t) => (
+                <label
+                  key={t.id}
+                  className="flex items-center justify-between px-4 py-3 text-sm cursor-pointer hover:bg-[color:var(--nx-bg-hover)] transition-colors"
+                  style={{ borderColor: 'var(--nx-border)' }}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar ${t.name}`}
+                      disabled={!t.exists}
+                      checked={selectedIds.has(t.id)}
+                      onChange={(e) => {
+                        const next = new Set(selectedIds);
+                        if (e.target.checked) next.add(t.id);
+                        else next.delete(t.id);
+                        setSelectedIds(next);
+                      }}
+                    />
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm flex items-center gap-2">
+                        <span>{t.name}</span>
+                        <Badge tone="neutral">{t.category}</Badge>
+                      </div>
+                      <div className="text-xs font-mono truncate max-w-xl" style={{ color: 'var(--nx-text-muted)' }}>
+                        {t.path}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="text-right tabular-nums text-xs shrink-0 pl-4">
-                  <div className="font-semibold">{t.exists ? formatBytes(t.sizeBytes) : 'Inexistente'}</div>
-                  <div style={{ color: 'var(--nx-text-muted)' }}>{t.fileCount} ficheiros</div>
-                </div>
-              </label>
-            ))}
+                  <div className="text-right tabular-nums text-xs shrink-0 pl-4">
+                    <div className="font-semibold">{t.exists ? formatBytes(t.sizeBytes) : 'Inexistente'}</div>
+                    <div style={{ color: 'var(--nx-text-muted)' }}>{t.fileCount} ficheiros</div>
+                  </div>
+                </label>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -431,10 +544,12 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
             <Button
               variant="secondary"
               size="sm"
-              onClick={async () => {
-                const dir = await window.nexus.selectFolder('Pasta para análise de duplicados');
-                if (dir) setDupFolder(dir);
-              }}
+              onClick={() =>
+                void runSafely(async () => {
+                  const dir = await window.nexus.selectFolder('Pasta para análise de duplicados');
+                  if (dir) setDupFolder(dir);
+                }, 'Falha ao abrir o seletor de pastas.')
+              }
             >
               <FolderSearch className="w-4 h-4" aria-hidden="true" />
               <span>Escolher Pasta</span>
@@ -450,6 +565,8 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
               {dupLoading ? 'A calcular SHA-256...' : 'Procurar Duplicados'}
             </Button>
           </div>
+
+          {dupNotice && <Notice tone={dupNotice.tone}>{dupNotice.text}</Notice>}
 
           {duplicates.length === 0 ? (
             <EmptyState
@@ -476,14 +593,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                             type="button"
                             size="sm"
                             variant="ghost"
-                            onClick={async () => {
-                              await window.nexus.deleteFile(file);
-                              setDuplicates((prev) =>
-                                prev
-                                  .map((item) => (item.id === g.id ? { ...item, files: item.files.filter((f) => f !== file) } : item))
-                                  .filter((item) => item.files.length > 1)
-                              );
-                            }}
+                            onClick={() => setPendingDuplicateFile({ groupId: g.id, file })}
                             style={{ color: 'var(--nx-danger)' }}
                           >
                             Remover cópia
@@ -504,7 +614,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
           id="nx-sys-panel-shredder"
           role="tabpanel"
           aria-labelledby="nx-sys-tab-shredder"
-          className="p-5 nx-surface space-y-4"
+          className="p-4 nx-surface space-y-4"
         >
           <Notice tone="warning" title="Operação irreversível">
             O Shredder sobrescreve o conteúdo físico 3 vezes (0x00, 0xFF, aleatório criptográfico), trunca e renomeia antes de remover (DoD 5220.22-M).
@@ -513,13 +623,15 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
             <Button
               variant="secondary"
               size="sm"
-              onClick={async () => {
-                const file = await window.nexus.selectFile('Selecionar ficheiro para destruir permanentemente');
-                if (file) {
-                  setShredPath(file);
-                  setShredResult(null);
-                }
-              }}
+              onClick={() =>
+                void runSafely(async () => {
+                  const file = await window.nexus.selectFile('Selecionar ficheiro para destruir permanentemente');
+                  if (file) {
+                    setShredPath(file);
+                    setShredResult(null);
+                  }
+                }, 'Falha ao abrir o seletor de ficheiros.')
+              }
             >
               Selecionar Ficheiro
             </Button>
@@ -556,10 +668,12 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
             <Button
               variant="secondary"
               size="sm"
-              onClick={async () => {
-                const dir = await window.nexus.selectFolder('Escolher pasta para scan');
-                if (dir) await handleScan(dir);
-              }}
+              onClick={() =>
+                void runSafely(async () => {
+                  const dir = await window.nexus.selectFolder('Escolher pasta para scan');
+                  if (dir) await handleScan(dir);
+                }, 'Falha ao abrir o seletor de pastas.')
+              }
               disabled={scanning}
             >
               Scan Direcionado
@@ -570,7 +684,15 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
               </Button>
             )}
             {scanning && (
-              <Button variant="danger" size="sm" onClick={() => void window.nexus.cancelScan()}>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() =>
+                  void runSafely(async () => {
+                    await window.nexus.cancelScan();
+                  }, 'Falha ao cancelar o scan.')
+                }
+              >
                 Cancelar
               </Button>
             )}
@@ -616,10 +738,15 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                     <Button
                       variant="danger"
                       size="sm"
-                      onClick={async () => {
-                        await window.nexus.quarantineFile(th.filePath);
-                        await loadQuarantine();
-                      }}
+                      onClick={() =>
+                        void runSafely(async () => {
+                          const res = await window.nexus.quarantineFile(th.filePath);
+                          if (!res.success) {
+                            throw new Error(res.error ?? 'Não foi possível isolar o ficheiro.');
+                          }
+                          await loadQuarantine();
+                        }, 'Falha ao isolar o ficheiro.')
+                      }
                     >
                       Isolar
                     </Button>
@@ -651,7 +778,13 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                 </div>
               )}
             </div>
-            {filteredQuarantine.length === 0 ? (
+            {bootLoading ? (
+              <div className="p-4">
+                <SkeletonRows rows={3} label="A carregar o cofre de quarentena" />
+              </div>
+            ) : isSectionFailed('quarantine') ? (
+              sectionUnavailable('Não foi possível ler o cofre de quarentena. Use "Tentar novamente" no aviso acima.')
+            ) : filteredQuarantine.length === 0 ? (
               <div className="p-4">
                 <EmptyState
                   title={quarantine.length === 0 ? 'Cofre vazio' : 'Sem correspondências na quarentena'}
@@ -679,10 +812,12 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={async () => {
-                          await window.nexus.restoreQuarantine(item.id);
-                          await loadQuarantine();
-                        }}
+                        onClick={() =>
+                          void runSafely(async () => {
+                            await window.nexus.restoreQuarantine(item.id);
+                            await loadQuarantine();
+                          }, 'Falha ao restaurar o ficheiro.')
+                        }
                         style={{ color: 'var(--nx-accent-fg)' }}
                       >
                         Restaurar
@@ -771,18 +906,26 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
             titleId="nx-sys-at-title"
             actions={
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" onClick={() => void loadPrivacyAndShields()}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void runSafely(loadPrivacyAndShields, 'Falha ao atualizar a análise de privacidade.')}
+                >
                   Reanalisar
                 </Button>
                 <Button
                   size="sm"
                   variant="primary"
                   disabled={antiSelected.size === 0}
-                  onClick={async () => {
-                    const res = await window.nexus.antiTrackClean(Array.from(antiSelected));
-                    setAntiMsg(`Anti-Track concluído: ${res.cleaned} itens limpos (${formatBytes(res.freedBytes)}).`);
-                    await loadPrivacyAndShields();
-                  }}
+                  onClick={() =>
+                    void runSafely(async () => {
+                      const res = await window.nexus.antiTrackClean(Array.from(antiSelected));
+                      toast({ tone: 'success', text:
+                        `Anti-Track concluído: ${res.cleaned} itens limpos (${formatBytes(res.freedBytes)}).`
+                       });
+                      await loadPrivacyAndShields();
+                    }, 'Falha ao limpar os itens de anti-track.')
+                  }
                 >
                   Limpar Selecionados ({antiSelected.size})
                 </Button>
@@ -790,44 +933,54 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
             }
             flush
           >
-            {antiMsg && (
-              <div className="p-4 border-b border-[color:var(--nx-border)]">
-                <Notice tone="success">{antiMsg}</Notice>
-              </div>
-            )}
             <div className="divide-y divide-[color:var(--nx-border)]">
-              {antiTrack.map((item) => (
-                <label
-                  key={item.id}
-                  className="flex items-center justify-between px-4 py-3 text-sm cursor-pointer hover:bg-[color:var(--nx-bg-hover)]"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <input
-                      type="checkbox"
-                      aria-label={`Selecionar ${item.browser} ${item.kind}`}
-                      disabled={!item.exists}
-                      checked={antiSelected.has(item.id)}
-                      onChange={(e) => {
-                        const next = new Set(antiSelected);
-                        if (e.target.checked) next.add(item.id);
-                        else next.delete(item.id);
-                        setAntiSelected(next);
-                      }}
-                    />
-                    <div className="min-w-0">
-                      <div className="font-medium text-sm">
-                        {item.browser} — {item.kind}
-                      </div>
-                      <div className="text-xs font-mono truncate max-w-xl" style={{ color: 'var(--nx-text-muted)' }}>
-                        {item.path}
+              {bootLoading ? (
+                <div className="p-4">
+                  <SkeletonRows rows={4} label="A analisar dados de anti-track" />
+                </div>
+              ) : isSectionFailed('privacy') ? (
+                sectionUnavailable('Não foi possível analisar os dados de privacidade. Use "Tentar novamente" no aviso acima.')
+              ) : antiTrack.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    title="Sem dados de anti-track"
+                    description="Nenhum perfil de navegador ou cache detetado para análise nesta máquina."
+                  />
+                </div>
+              ) : (
+                antiTrack.map((item) => (
+                  <label
+                    key={item.id}
+                    className="flex items-center justify-between px-4 py-3 text-sm cursor-pointer hover:bg-[color:var(--nx-bg-hover)]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <input
+                        type="checkbox"
+                        aria-label={`Selecionar ${item.browser} ${item.kind}`}
+                        disabled={!item.exists}
+                        checked={antiSelected.has(item.id)}
+                        onChange={(e) => {
+                          const next = new Set(antiSelected);
+                          if (e.target.checked) next.add(item.id);
+                          else next.delete(item.id);
+                          setAntiSelected(next);
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-medium text-sm">
+                          {item.browser} — {item.kind}
+                        </div>
+                        <div className="text-xs font-mono truncate max-w-xl" style={{ color: 'var(--nx-text-muted)' }}>
+                          {item.path}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <span className="text-xs tabular-nums shrink-0 pl-3">
-                    {item.exists ? formatBytes(item.sizeBytes) : 'Inexistente'}
-                  </span>
-                </label>
-              ))}
+                    <span className="text-xs tabular-nums shrink-0 pl-3">
+                      {item.exists ? formatBytes(item.sizeBytes) : 'Inexistente'}
+                    </span>
+                  </label>
+                ))
+              )}
             </div>
           </Panel>
 
@@ -839,18 +992,26 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                 <Button
                   size="sm"
                   variant="danger"
-                  onClick={async () => {
-                    const res = await window.nexus.orphansClean(orphans.map((o) => o.path));
-                    setAntiMsg(`${res.cleaned} órfãos removidos com segurança.`);
-                    await loadPrivacyAndShields();
-                  }}
+                  onClick={() =>
+                    void runSafely(async () => {
+                      const res = await window.nexus.orphansClean(orphans.map((o) => o.path));
+                      toast({ tone: 'success', text: `${res.cleaned} órfãos removidos com segurança.` });
+                      await loadPrivacyAndShields();
+                    }, 'Falha ao remover os órfãos do sistema.')
+                  }
                 >
                   Remover Todos ({orphans.length})
                 </Button>
               ) : undefined
             }
           >
-            {orphans.length === 0 ? (
+            {bootLoading ? (
+              <div className="p-4">
+                <SkeletonRows rows={3} label="A carregar órfãos do sistema" />
+              </div>
+            ) : isSectionFailed('privacy') ? (
+              sectionUnavailable('Não foi possível analisar os órfãos do sistema. Use "Tentar novamente" no aviso acima.')
+            ) : orphans.length === 0 ? (
               <EmptyState title="Sem ficheiros ou atalhos órfãos" description="Nenhum symlink quebrado ou crash dump detetado." />
             ) : (
               <div className="divide-y divide-[color:var(--nx-border)] text-xs">
@@ -876,6 +1037,18 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
           aria-labelledby="nx-sys-tab-shields"
           className="space-y-4"
         >
+          {bootLoading && !shields && (
+            <div className="p-4 nx-surface">
+              <SkeletonRows rows={3} label="A carregar estado dos escudos" />
+            </div>
+          )}
+
+          {!bootLoading && !shields && isSectionFailed('privacy') && (
+            <div className="nx-surface">
+              {sectionUnavailable('Não foi possível carregar o estado dos escudos. Use "Tentar novamente" no aviso acima.')}
+            </div>
+          )}
+
           {shields && (
             <Panel
               title="Escudos em Tempo Real (Avast Engine)"
@@ -885,7 +1058,11 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                 <Button
                   size="sm"
                   variant="secondary"
-                  onClick={async () => setShields(await window.nexus.shieldsUpdateDefs())}
+                  onClick={() =>
+                    void runSafely(async () => {
+                      setShields(await window.nexus.shieldsUpdateDefs());
+                    }, 'Falha ao atualizar as definições dos escudos.')
+                  }
                 >
                   Atualizar Definições
                 </Button>
@@ -911,7 +1088,11 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                         role="switch"
                         aria-checked={active}
                         aria-label={`Alternar ${label}`}
-                        onClick={async () => setShields(await window.nexus.shieldsToggle(key, !active))}
+                        onClick={() =>
+                          void runSafely(async () => {
+                            setShields(await window.nexus.shieldsToggle(key, !active));
+                          }, 'Falha ao alternar o escudo.')
+                        }
                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
                           active
                             ? 'bg-[color:var(--nx-accent)] border-[color:var(--nx-accent)]'
@@ -939,6 +1120,8 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                 setUrlChecking(true);
                 try {
                   setUrlResult(await window.nexus.checkUrlSafety(urlInput.trim()));
+                } catch (err) {
+                  toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao verificar o URL.' });
                 } finally {
                   setUrlChecking(false);
                 }
@@ -989,33 +1172,61 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                 { id: 'warning', label: 'Avisos', count: eventLogs.filter((e) => e.level === 'warning').length },
               ]}
             />
-            <Button size="sm" variant="secondary" onClick={() => void loadPrivacyAndShields()}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void runSafely(loadPrivacyAndShields, 'Falha ao atualizar os logs de eventos.')}
+            >
               Atualizar Logs
             </Button>
           </div>
           <div className="nx-surface divide-y divide-[color:var(--nx-border)] max-h-[28rem] overflow-y-auto text-xs">
-            {eventLogs
-              .filter((ev) => {
-                if (eventFilter === 'error') return ev.level === 'error' || ev.level === 'critical';
-                if (eventFilter === 'warning') return ev.level === 'warning';
-                return true;
-              })
-              .map((ev, idx) => (
-                <div key={idx} className="px-4 py-2.5 flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <Badge tone={ev.level === 'critical' || ev.level === 'error' ? 'danger' : ev.level === 'warning' ? 'warning' : 'neutral'}>
-                        {ev.level}
-                      </Badge>
-                      <span className="font-mono font-medium">{ev.source}</span>
+            {bootLoading ? (
+              <div className="p-4">
+                <SkeletonRows rows={5} label="A carregar logs de eventos" />
+              </div>
+            ) : (
+              (() => {
+                if (isSectionFailed('privacy')) {
+                  return sectionUnavailable('Não foi possível ler os logs de eventos. Use "Tentar novamente" no aviso acima.');
+                }
+                const visibleLogs = eventLogs.filter((ev) => {
+                  if (eventFilter === 'error') return ev.level === 'error' || ev.level === 'critical';
+                  if (eventFilter === 'warning') return ev.level === 'warning';
+                  return true;
+                });
+                if (visibleLogs.length === 0) {
+                  return (
+                    <div className="p-4">
+                      <EmptyState
+                        title={eventLogs.length === 0 ? 'Sem eventos do sistema' : 'Sem eventos para este filtro'}
+                        description={
+                          eventLogs.length === 0
+                            ? 'Erros, avisos e eventos críticos recolhidos do sistema aparecerão aqui.'
+                            : 'Altere o filtro para ver os restantes eventos.'
+                        }
+                      />
                     </div>
-                    <div className="text-[color:var(--nx-text-secondary)] break-words">{ev.message}</div>
+                  );
+                }
+                return visibleLogs.map((ev, idx) => (
+                  <div key={idx} className="px-4 py-2.5 flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <Badge tone={ev.level === 'critical' || ev.level === 'error' ? 'danger' : ev.level === 'warning' ? 'warning' : 'neutral'}>
+                          {ev.level}
+                        </Badge>
+                        <span className="font-mono font-medium">{ev.source}</span>
+                      </div>
+                      <div className="text-[color:var(--nx-text-secondary)] break-words">{ev.message}</div>
+                    </div>
+                    <span className="font-mono tabular-nums text-[color:var(--nx-text-muted)] shrink-0">
+                      {ev.timestamp.slice(0, 19)}
+                    </span>
                   </div>
-                  <span className="font-mono tabular-nums text-[color:var(--nx-text-muted)] shrink-0">
-                    {ev.timestamp.slice(0, 19)}
-                  </span>
-                </div>
-              ))}
+                ));
+              })()
+            )}
           </div>
         </div>
       )}
@@ -1036,7 +1247,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                 {updatesMeta && (
                   <Badge tone={updatesMeta.fromCache ? 'neutral' : 'success'}>
                     {updatesMeta.fromCache ? 'Cache de sessão' : 'Consulta recente'} •{' '}
-                    {new Date(updatesMeta.checkedAt).toLocaleTimeString()}
+                    {formatTime(updatesMeta.checkedAt)}
                   </Badge>
                 )}
                 <Button size="sm" variant="secondary" loading={updatesLoading} onClick={() => void loadSoftwareUpdates(true)}>
@@ -1085,7 +1296,7 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                           ? 'flatpak update -y'
                           : 'winget upgrade --all';
                       await navigator.clipboard?.writeText(cmd).catch(() => {});
-                      setUpdatesNotice(`Comando copiado para terminal: ${cmd}`);
+                      toast({ tone: 'info', text: `Comando copiado para terminal: ${cmd}` });
                     }}
                   >
                     <Copy className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1102,9 +1313,22 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                 </Notice>
               </div>
             )}
-            {updatesNotice && (
+
+            {updatesError && (
               <div className="p-3 border-b border-[color:var(--nx-border)]">
-                <Notice tone="info">{updatesNotice}</Notice>
+                <Notice tone="error" title="Falha ao verificar atualizações">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{updatesError}</span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={updatesLoading}
+                      onClick={() => void loadSoftwareUpdates(true)}
+                    >
+                      Tentar novamente
+                    </Button>
+                  </div>
+                </Notice>
               </div>
             )}
 
@@ -1115,6 +1339,13 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
                 if (q && !u.name.toLowerCase().includes(q)) return false;
                 return true;
               });
+              if (updatesLoading && softwareUpdates.length === 0) {
+                return (
+                  <div className="p-4">
+                    <SkeletonRows rows={4} label="A verificar atualizações do sistema" />
+                  </div>
+                );
+              }
               if (visibleUpdates.length === 0) {
                 return (
                   <div className="p-4">
@@ -1168,7 +1399,11 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => void loadAutostart()}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void runSafely(loadAutostart, 'Falha ao atualizar a lista de arranque.')}
+              >
                 Atualizar Lista de Arranque
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setConfirmTrashOpen(true)}>
@@ -1178,10 +1413,15 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
             </div>
           </div>
 
-          {startupMsg && <Notice tone="info">{startupMsg}</Notice>}
 
           <div className="nx-surface overflow-hidden divide-y" style={{ borderColor: 'var(--nx-border)' }}>
-            {filteredAutostart.length === 0 ? (
+            {bootLoading ? (
+              <div className="p-4">
+                <SkeletonRows rows={4} label="A carregar entradas de arranque" />
+              </div>
+            ) : isSectionFailed('autostart') ? (
+              sectionUnavailable('Não foi possível ler as entradas de arranque. Use "Tentar novamente" no aviso acima.')
+            ) : filteredAutostart.length === 0 ? (
               <div className="p-4">
                 <EmptyState
                   title={autostart.length === 0 ? 'Sem entradas de arranque detetadas' : 'Sem correspondências no arranque'}
@@ -1230,6 +1470,16 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
       />
 
       <ConfirmDialog
+        open={pendingDuplicateFile !== null}
+        danger
+        title="Mover a cópia para a quarentena?"
+        description={`A cópia "${pendingDuplicateFile?.file ?? ''}" será movida para o cofre cifrado (AES-256-GCM) e pode ser restaurada a partir do Scanner & Quarentena.`}
+        confirmLabel="Mover para quarentena"
+        onConfirm={() => void handleConfirmQuarantineDuplicate()}
+        onCancel={() => setPendingDuplicateFile(null)}
+      />
+
+      <ConfirmDialog
         open={deleteQuarantineId !== null}
         danger
         title="Eliminar permanentemente da quarentena"
@@ -1237,8 +1487,10 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
         confirmLabel="Eliminar"
         onConfirm={async () => {
           if (deleteQuarantineId) {
-            await window.nexus.deleteQuarantine(deleteQuarantineId);
-            await loadQuarantine();
+            await runSafely(async () => {
+              await window.nexus.deleteQuarantine(deleteQuarantineId);
+              await loadQuarantine();
+            }, 'Falha ao eliminar o item da quarentena.');
           }
           setDeleteQuarantineId(null);
         }}
@@ -1253,8 +1505,13 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
         confirmLabel="Esvaziar agora"
         onConfirm={async () => {
           setConfirmTrashOpen(false);
-          const res = await window.nexus.emptyTrash();
-          setStartupMsg(res.success ? 'Lixo do sistema esvaziado.' : `Erro: ${res.error}`);
+          await runSafely(async () => {
+            const res = await window.nexus.emptyTrash();
+            toast({
+              tone: res.success ? 'success' : 'error',
+              text: res.success ? 'Lixo do sistema esvaziado.' : `Erro: ${res.error ?? 'operação falhou'}`,
+            });
+          }, 'Falha ao esvaziar a reciclagem.');
         }}
         onCancel={() => setConfirmTrashOpen(false)}
       />
@@ -1269,12 +1526,19 @@ export const SystemGuardView: React.FC<Props> = ({ requestedTab }) => {
           const target = pendingAutostartRemove;
           setPendingAutostartRemove(null);
           if (!target) return;
-          const res = await window.nexus.removeAutostart(target.name, target.location);
-          setStartupMsg(res.success ? `Removido: ${target.name}` : `Erro: ${res.error}`);
-          await loadAutostart();
+          await runSafely(async () => {
+            const res = await window.nexus.removeAutostart(target.name, target.location);
+            toast({
+              tone: res.success ? 'success' : 'error',
+              text: res.success ? `Removido: ${target.name}` : `Erro: ${res.error ?? 'operação falhou'}`,
+            });
+            await loadAutostart();
+          }, 'Falha ao remover a entrada de arranque.');
         }}
         onCancel={() => setPendingAutostartRemove(null)}
       />
     </div>
   );
 };
+
+export const SystemGuardView = React.memo(SystemGuardViewInner);

@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import {
   Binary,
   Camera,
@@ -7,6 +8,7 @@ import {
   Menu,
   Mic,
   Moon,
+  Orbit,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -18,17 +20,24 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import type { AppSettings, AuditLogEntry, HostedProject, ModuleManifest, SystemStats, TaskRecord } from '@nexus/contracts';
+import type { AppSettings, AuditLogEntry, HostedProject, ModuleManifest, TaskRecord } from '@nexus/contracts';
 import type { UpdateCheckResult } from '../electron/updater.js';
 import { CommandPalette, type PaletteItem } from './components/CommandPalette.js';
+import { HealthChip } from './components/HealthChip.js';
 import { ModuleErrorBoundary } from './components/ModuleErrorBoundary.js';
 import { Notice } from './components/ui/Notice.js';
+import { useToast } from './components/ui/ToastProvider.js';
+import { useModalFocus } from './hooks/useModalFocus.js';
+import { getModalRoot } from './lib/portal.js';
+import { useSystemStats } from './store/systemStats.js';
+import { applyThemeClass, isDarkTheme, readStoredTheme, storeTheme } from './theme/themeBoot.js';
 import { CloudHostView } from './views/CloudHostView.js';
 import { DashboardView } from './views/DashboardView.js';
 import { SettingsView, type SettingsSubTab } from './views/SettingsView.js';
 import { SystemGuardView, type SystemSubTab } from './views/SystemGuardView.js';
 import { ToolkitView } from './views/ToolkitView.js';
 
+const NexusMapView = lazy(() => import('./views/NexusMapView.js').then((m) => ({ default: m.NexusMapView })));
 const REStudioView = lazy(() => import('./views/REStudioView.js').then((m) => ({ default: m.REStudioView })));
 const VoiceStudioView = lazy(() => import('./views/VoiceStudioView.js').then((m) => ({ default: m.VoiceStudioView })));
 const RadarInvestView = lazy(() => import('./views/RadarInvestView.js').then((m) => ({ default: m.RadarInvestView })));
@@ -40,6 +49,7 @@ type TabId =
   | 'system'
   | 'toolkit'
   | 'cloud'
+  | 'nexus-map'
   | 're-studio'
   | 'voice-studio'
   | 'radar-invest'
@@ -49,19 +59,82 @@ type TabId =
 
 const ViewSkeleton: React.FC<{ label: string }> = ({ label }) => (
   <div role="status" aria-label={label} className="space-y-4">
-    <div className="nx-surface p-5 space-y-2">
+    <div className="nx-surface p-4 space-y-2">
       <div className="h-5 w-52 rounded nx-subtle animate-pulse" />
       <div className="h-3.5 w-80 max-w-full rounded nx-subtle animate-pulse" />
     </div>
-    <div className="nx-surface p-5 space-y-3">
+    <div className="nx-surface p-4 space-y-3">
       <div className="h-4 w-40 rounded nx-subtle animate-pulse" />
       <div className="h-24 w-full rounded nx-subtle animate-pulse" />
     </div>
   </div>
 );
 
+const SidebarTelemetry: React.FC = () => {
+  const stats = useSystemStats();
+  return (
+    <div
+      className="p-3 border-t text-[11px] tabular-nums space-y-1"
+      style={{ borderColor: 'var(--nx-border)', color: 'var(--nx-text-muted)' }}
+    >
+      <div className="flex justify-between">
+        <span>CPU</span>
+        <span>{stats ? `${stats.cpuUsagePercent}%` : '--'}</span>
+      </div>
+      <div className="flex justify-between">
+        <span>RAM</span>
+        <span>{stats ? `${stats.usedMemPercent}%` : '--'}</span>
+      </div>
+    </div>
+  );
+};
+
+const StatusBarTelemetry: React.FC = () => {
+  const stats = useSystemStats();
+  return (
+    <div className="flex items-center gap-4">
+      <span>SO: {stats?.platform ?? '--'}</span>
+      <span className="hidden sm:inline">LAN: {stats?.localIp ?? '127.0.0.1'}</span>
+    </div>
+  );
+};
+
+const ALL_TABS: TabId[] = [
+  'dashboard',
+  'system',
+  'toolkit',
+  'cloud',
+  'nexus-map',
+  're-studio',
+  'voice-studio',
+  'radar-invest',
+  'media-capture',
+  'vocalis',
+  'settings',
+];
+
+const TAB_STORAGE_KEY = 'nx-tab';
+const IS_WINDOWS_SHELL = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+const DRAG_REGION_STYLE: React.CSSProperties = IS_WINDOWS_SHELL
+  ? ({ WebkitAppRegion: 'drag', paddingRight: 150 } as React.CSSProperties)
+  : {};
+const NO_DRAG_STYLE: React.CSSProperties = IS_WINDOWS_SHELL
+  ? ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties)
+  : {};
+
+function readStoredTab(): TabId {
+  try {
+    const value = window.localStorage.getItem(TAB_STORAGE_KEY);
+    return value && (ALL_TABS as string[]).includes(value) ? (value as TabId) : 'dashboard';
+  } catch {
+    return 'dashboard';
+  }
+}
+
 export const App: React.FC = () => {
-  const [tab, setTab] = useState<TabId>('dashboard');
+  const { toast } = useToast();
+  const [tab, setTab] = useState<TabId>(readStoredTab);
+  const [modulesReady, setModulesReady] = useState(false);
   const [systemSubTabReq, setSystemSubTabReq] = useState<{ tab: SystemSubTab; nonce: number } | null>(null);
   const [settingsSubTabReq, setSettingsSubTabReq] = useState<{ tab: SettingsSubTab; nonce: number } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -69,18 +142,24 @@ export const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileTriggerRef = useRef<HTMLButtonElement | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement | null>(null);
+  const mobileDrawerRef = useRef<HTMLElement | null>(null);
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+  useModalFocus(mobileDrawerRef, mobileMenuOpen, {
+    initialFocusRef: mobileCloseRef,
+    onEscape: closeMobileMenu,
+  });
 
-  const [stats, setStats] = useState<SystemStats | null>(null);
   const [projects, setProjects] = useState<HostedProject[]>([]);
   const [modules, setModules] = useState<Array<ModuleManifest & { enabled: boolean }>>([]);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [hostLogs, setHostLogs] = useState<Array<{ time: string; category: string; message: string }>>([]);
   const [threatAlert, setThreatAlert] = useState<{ text: string; filePath: string } | null>(null);
+  const [threatCount, setThreatCount] = useState(0);
   const [updateAlert, setUpdateAlert] = useState<UpdateCheckResult | null>(null);
   const [updateProgress, setUpdateProgress] = useState<{ percent: number; message: string } | null>(null);
   const [settings, setSettings] = useState<AppSettings>({
-    theme: 'system',
+    theme: readStoredTheme(),
     enabledModules: {
       'system-guard': true,
       'toolkit-canivete': true,
@@ -100,41 +179,46 @@ export const App: React.FC = () => {
     minimizeToTray: true,
   });
 
-  const refreshProjects = async () => {
-    setProjects(await window.nexus.listHostedProjects());
-  };
+  const refreshProjects = useCallback(async () => {
+    const list = await window.nexus.listHostedProjects();
+    setProjects(Array.isArray(list) ? list : []);
+  }, []);
 
-  const refreshModules = async () => {
-    setModules(await window.nexus.getModules());
-  };
+  const refreshModules = useCallback(async () => {
+    const list = await window.nexus.getModules();
+    setModules(Array.isArray(list) ? list : []);
+  }, []);
 
-  const handleClearAuditLogs = async () => {
+  const handleClearAuditLogs = useCallback(async () => {
     await window.nexus.clearAuditLogs();
     setLogs([]);
-  };
+  }, []);
 
   useEffect(() => {
     const loadInitial = async () => {
-      const [st, projs, mods, tsk, aud, cfg] = await Promise.all([
-        window.nexus.getSystemStats(),
-        window.nexus.listHostedProjects(),
-        window.nexus.getModules(),
-        window.nexus.getTasks(),
-        window.nexus.getAuditLogs(100),
-        window.nexus.getSettings(),
-      ]);
-      setStats(st);
-      setProjects(projs);
-      setModules(mods);
-      setTasks(tsk);
-      setLogs(aud);
-      setSettings(cfg);
+      try {
+        const [projs, mods, tsk, aud, cfg] = await Promise.all([
+          window.nexus.listHostedProjects(),
+          window.nexus.getModules(),
+          window.nexus.getTasks(),
+          window.nexus.getAuditLogs(100),
+          window.nexus.getSettings(),
+        ]);
+        setProjects(Array.isArray(projs) ? projs : []);
+        setModules(Array.isArray(mods) ? mods : []);
+        setTasks(Array.isArray(tsk) ? tsk : []);
+        setLogs(Array.isArray(aud) ? aud : []);
+        if (cfg) setSettings(cfg);
+      } catch (err) {
+        toast({
+          tone: 'error',
+          text: err instanceof Error ? err.message : 'Falha ao carregar o estado inicial da aplicação.',
+        });
+      } finally {
+        setModulesReady(true);
+      }
     };
     void loadInitial();
-
-    const timer = setInterval(() => {
-      void window.nexus.getSystemStats().then(setStats);
-    }, 3000);
 
     const unsubTask = window.nexus.onTaskUpdated((task) => {
       setTasks((prev) => [task, ...prev.filter((p) => p.id !== task.id)].slice(0, 50));
@@ -146,10 +230,10 @@ export const App: React.FC = () => {
       setLogs((prev) => [entry, ...prev].slice(0, 100));
     });
     const unsubThreat = window.nexus.onSecurityThreat((ev) => {
-      setThreatAlert({
-        text: `${ev.shield}: ${ev.threat.threatName ?? 'Ameaça'} em ${ev.threat.fileName}`,
-        filePath: ev.threat.filePath,
-      });
+      const text = `${ev.shield}: ${ev.threat.threatName ?? 'Ameaça'} em ${ev.threat.fileName}`;
+      setThreatAlert({ text, filePath: ev.threat.filePath });
+      setThreatCount((count) => count + 1);
+      toast({ tone: 'error', title: 'Escudo em tempo real', text });
     });
     const unsubUpdate = window.nexus.onUpdateStatus((res) => {
       if (res.updateAvailable) setUpdateAlert(res);
@@ -159,7 +243,6 @@ export const App: React.FC = () => {
     });
 
     return () => {
-      clearInterval(timer);
       unsubTask();
       unsubHost();
       unsubAudit();
@@ -167,24 +250,21 @@ export const App: React.FC = () => {
       unsubUpdate();
       unsubUpdateProg();
     };
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
-    const root = document.documentElement;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const applyTheme = () => {
-      const isDark = settings.theme === 'dark' || (settings.theme === 'system' && mq.matches);
-      root.classList.toggle('dark', isDark);
-    };
+    const applyTheme = () => applyThemeClass(isDarkTheme(settings.theme, mq.matches));
     applyTheme();
+    storeTheme(settings.theme);
     mq.addEventListener('change', applyTheme);
     return () => mq.removeEventListener('change', applyTheme);
   }, [settings.theme]);
 
-  const handleSaveSettings = async (next: Partial<AppSettings>) => {
+  const handleSaveSettings = useCallback(async (next: Partial<AppSettings>) => {
     const updated = await window.nexus.saveSettings(next);
     setSettings(updated);
-  };
+  }, []);
 
   const enabledOptionalIds = useMemo(
     () => new Set(modules.filter((m) => m.optional && m.enabled).map((m) => m.id)),
@@ -197,7 +277,7 @@ export const App: React.FC = () => {
     if (enabledOptionalIds.has('voice-studio')) list.push({ id: 'voice-studio', label: 'Estúdio de Voz IA', icon: Mic });
     if (enabledOptionalIds.has('radar-invest')) list.push({ id: 'radar-invest', label: 'RadarInvest', icon: TrendingUp });
     if (enabledOptionalIds.has('media-capture')) list.push({ id: 'media-capture', label: 'Media Capture', icon: Camera });
-    if (enabledOptionalIds.has('vocalis')) list.push({ id: 'vocalis', label: 'Vocalis Oratória', icon: GraduationCap });
+    if (enabledOptionalIds.has('vocalis')) list.push({ id: 'vocalis', label: 'Vocalis AI', icon: GraduationCap });
     return list;
   }, [enabledOptionalIds]);
 
@@ -206,6 +286,7 @@ export const App: React.FC = () => {
     { id: 'system', label: 'Sistema & Proteção', icon: Shield },
     { id: 'toolkit', label: 'Canivete Suíço Pro', icon: Wrench },
     { id: 'cloud', label: 'Cloud & Dev Host', icon: Server },
+    { id: 'nexus-map', label: 'Mapa Nexus', icon: Orbit },
   ];
 
   const orderedTabs = useMemo(
@@ -213,43 +294,66 @@ export const App: React.FC = () => {
     [optionalNavItems]
   );
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TAB_STORAGE_KEY, tab);
+    } catch {
+      // Persisting the tab is a convenience; storage can be unavailable in hardened contexts.
+    }
+  }, [tab]);
+
+  useEffect(() => {
+    if (!modulesReady) return;
+    if (!orderedTabs.includes(tab)) setTab('dashboard');
+  }, [modulesReady, orderedTabs, tab]);
+
   const activeLabel = useMemo(() => {
     const all = [...coreNavItems, ...optionalNavItems, { id: 'settings' as TabId, label: 'Definições & Cofre' }];
     return all.find((x) => x.id === tab)?.label ?? 'AStrians Nexus';
   }, [optionalNavItems, tab]);
 
-  useEffect(() => {
-    if (mobileMenuOpen) {
-      mobileCloseRef.current?.focus();
-    } else if (mobileTriggerRef.current && document.activeElement === mobileCloseRef.current) {
-      mobileTriggerRef.current.focus();
+  const selectTab = useCallback((next: TabId) => {
+    const commit = () => {
+      setTab(next);
+      setMobileMenuOpen(false);
+    };
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => unknown;
+    };
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!doc.startViewTransition || reduceMotion) {
+      commit();
+      return;
     }
-  }, [mobileMenuOpen]);
+    try {
+      doc.startViewTransition(() => flushSync(commit));
+    } catch {
+      commit();
+    }
+  }, []);
 
-  const selectTab = (next: TabId) => {
-    setTab(next);
-    setMobileMenuOpen(false);
-  };
+  const jumpSystemSubTab = useCallback(
+    (sub: SystemSubTab) => {
+      setSystemSubTabReq({ tab: sub, nonce: Date.now() });
+      selectTab('system');
+    },
+    [selectTab]
+  );
 
-  const jumpSystemSubTab = (sub: SystemSubTab) => {
-    setSystemSubTabReq({ tab: sub, nonce: Date.now() });
-    selectTab('system');
-  };
-
-  const jumpSettingsSubTab = (sub: SettingsSubTab) => {
-    setSettingsSubTabReq({ tab: sub, nonce: Date.now() });
-    selectTab('settings');
-  };
+  const jumpSettingsSubTab = useCallback(
+    (sub: SettingsSubTab) => {
+      setSettingsSubTabReq({ tab: sub, nonce: Date.now() });
+      selectTab('settings');
+    },
+    [selectTab]
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setPaletteOpen((v) => !v);
-        return;
-      }
-      if (e.key === 'Escape' && mobileMenuOpen) {
         setMobileMenuOpen(false);
+        setPaletteOpen((v) => !v);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
@@ -262,7 +366,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mobileMenuOpen, orderedTabs]);
+  }, [orderedTabs]);
 
   const paletteItems: PaletteItem[] = useMemo(() => {
     const shortcutFor = (id: TabId) => {
@@ -274,6 +378,7 @@ export const App: React.FC = () => {
       { id: 'nav-sys', label: 'Ir para Sistema & Proteção', group: 'Core', shortcut: shortcutFor('system'), action: () => selectTab('system') },
       { id: 'nav-tk', label: 'Ir para Canivete Suíço Pro', group: 'Core', shortcut: shortcutFor('toolkit'), action: () => selectTab('toolkit') },
       { id: 'nav-cloud', label: 'Ir para Cloud & Dev Host', group: 'Core', shortcut: shortcutFor('cloud'), action: () => selectTab('cloud') },
+      { id: 'nav-map', label: 'Abrir Mapa Nexus (topologia 3D)', group: 'Core', shortcut: shortcutFor('nexus-map'), action: () => selectTab('nexus-map') },
       { id: 'sub-cleaner', label: 'Limpeza & Caches do Sistema', group: 'Fluxos Sistema', action: () => jumpSystemSubTab('cleaner') },
       { id: 'sub-antitrack', label: 'Anti-Track & Órfãos (Privacidade)', group: 'Fluxos Sistema', action: () => jumpSystemSubTab('antitrack') },
       { id: 'sub-shields', label: 'Escudos em Tempo Real & URL Check', group: 'Fluxos Sistema', action: () => jumpSystemSubTab('shields') },
@@ -309,14 +414,18 @@ export const App: React.FC = () => {
     ];
   }, [optionalNavItems, orderedTabs, settings.theme]);
 
-  const handleCoreNavigate = (target: 'dashboard' | 'system' | 'cloud' | 'settings') => selectTab(target);
+  const handleCoreNavigate = useCallback(
+    (target: 'dashboard' | 'system' | 'cloud' | 'settings') => selectTab(target),
+    [selectTab]
+  );
   const activeTaskCount = tasks.filter((t) => t.status === 'running').length;
   const runningSitesCount = projects.filter((p) => p.status === 'running').length;
 
   const renderNavItem = (
     item: { id: TabId; label: string; icon: React.FC<{ className?: string; style?: React.CSSProperties }> },
     compact: boolean,
-    badgeCount?: number
+    badgeCount?: number,
+    badgeTone: 'success' | 'danger' = 'success'
   ) => {
     const Icon = item.icon;
     const active = tab === item.id;
@@ -346,7 +455,10 @@ export const App: React.FC = () => {
         {!compact && badgeCount !== undefined && badgeCount > 0 && (
           <span
             className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded"
-            style={{ backgroundColor: 'var(--nx-success-soft)', color: 'var(--nx-success)' }}
+            style={{
+              backgroundColor: `var(--nx-${badgeTone}-soft)`,
+              color: `var(--nx-${badgeTone})`,
+            }}
           >
             {badgeCount}
           </span>
@@ -359,7 +471,16 @@ export const App: React.FC = () => {
     <>
       <nav aria-label="Navegação principal" className="flex-1 p-2 space-y-1 overflow-y-auto">
         {coreNavItems.map((item) =>
-          renderNavItem(item, compact, item.id === 'cloud' ? runningSitesCount : undefined)
+          renderNavItem(
+            item,
+            compact,
+            item.id === 'cloud'
+              ? runningSitesCount
+              : item.id === 'system'
+                ? threatCount
+                : undefined,
+            item.id === 'system' ? 'danger' : 'success'
+          )
         )}
 
         {optionalNavItems.length > 0 && (
@@ -381,21 +502,7 @@ export const App: React.FC = () => {
         </div>
       </nav>
 
-      {!compact && (
-        <div
-          className="p-3 border-t text-[11px] tabular-nums space-y-1"
-          style={{ borderColor: 'var(--nx-border)', color: 'var(--nx-text-muted)' }}
-        >
-          <div className="flex justify-between">
-            <span>CPU</span>
-            <span>{stats ? `${stats.cpuUsagePercent}%` : '--'}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>RAM</span>
-            <span>{stats ? `${stats.usedMemPercent}%` : '--'}</span>
-          </div>
-        </div>
-      )}
+      {!compact && <SidebarTelemetry />}
     </>
   );
 
@@ -451,20 +558,22 @@ export const App: React.FC = () => {
       </aside>
 
       {/* Drawer Mobile (< md) */}
-      {mobileMenuOpen && (
-        <div
-          id="nx-mobile-nav"
-          className="fixed inset-0 z-40 md:hidden flex bg-black/50"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu de navegação"
-          onClick={() => setMobileMenuOpen(false)}
-        >
-          <aside
-            className="w-64 h-full flex flex-col border-r"
-            style={{ backgroundColor: 'var(--nx-bg-surface)', borderColor: 'var(--nx-border)' }}
-            onClick={(e) => e.stopPropagation()}
+      {mobileMenuOpen &&
+        createPortal(
+          <div
+            id="nx-mobile-nav"
+            className="fixed inset-0 z-40 md:hidden flex bg-black/50"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu de navegação"
+            onClick={closeMobileMenu}
           >
+            <aside
+              ref={mobileDrawerRef}
+              className="w-64 h-full flex flex-col border-r"
+              style={{ backgroundColor: 'var(--nx-bg-surface)', borderColor: 'var(--nx-border)' }}
+              onClick={(e) => e.stopPropagation()}
+            >
             <div
               className="h-12 px-4 border-b flex items-center justify-between"
               style={{ borderColor: 'var(--nx-border)' }}
@@ -473,10 +582,7 @@ export const App: React.FC = () => {
               <button
                 ref={mobileCloseRef}
                 type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setTimeout(() => mobileTriggerRef.current?.focus(), 0);
-                }}
+                onClick={closeMobileMenu}
                 className="p-2 rounded-md hover:bg-[color:var(--nx-bg-hover)]"
                 aria-label="Fechar menu"
               >
@@ -485,14 +591,19 @@ export const App: React.FC = () => {
             </div>
             {renderNavContent(false)}
           </aside>
-        </div>
-      )}
+          </div>,
+          getModalRoot()
+        )}
 
       {/* Conteúdo Principal */}
       <div className="flex-1 flex flex-col min-w-0">
         <header
           className="h-12 px-4 sm:px-6 border-b flex items-center justify-between gap-3 shrink-0"
-          style={{ backgroundColor: 'var(--nx-bg-surface)', borderColor: 'var(--nx-border)' }}
+          style={{
+            backgroundColor: 'var(--nx-bg-surface)',
+            borderColor: 'var(--nx-border)',
+            ...DRAG_REGION_STYLE,
+          }}
         >
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -502,7 +613,7 @@ export const App: React.FC = () => {
               aria-expanded={mobileMenuOpen}
               aria-controls="nx-mobile-nav"
               className="md:hidden p-2 rounded-md border hover:bg-[color:var(--nx-bg-hover)] shrink-0"
-              style={{ borderColor: 'var(--nx-border)' }}
+              style={{ borderColor: 'var(--nx-border)', ...NO_DRAG_STYLE }}
               aria-label="Abrir navegação"
             >
               <Menu className="w-4 h-4" />
@@ -512,7 +623,8 @@ export const App: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 flex-1 sm:flex-none justify-end min-w-0">
+          <div className="flex items-center gap-2 flex-1 sm:flex-none justify-end min-w-0" style={NO_DRAG_STYLE}>
+            <HealthChip onOpenShields={() => jumpSystemSubTab('shields')} />
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
@@ -548,7 +660,7 @@ export const App: React.FC = () => {
         </header>
 
         <main id="nx-main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 focus:outline-none">
-          <div className="max-w-6xl mx-auto space-y-4">
+          <div className="max-w-6xl mx-auto space-y-4 nx-view">
             {updateAlert?.updateAvailable && (
               <Notice tone="info" title={`Atualização v${updateAlert.latestVersion ?? ''} disponível`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -592,13 +704,21 @@ export const App: React.FC = () => {
                       onClick={async () => {
                         await window.nexus.quarantineFile(threatAlert.filePath);
                         setThreatAlert(null);
+                        setThreatCount(0);
                         jumpSystemSubTab('scanner');
                       }}
                       className="underline font-medium"
                     >
                       Mover para Quarentena
                     </button>
-                    <button type="button" onClick={() => setThreatAlert(null)} className="underline font-medium">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setThreatAlert(null);
+                        setThreatCount(0);
+                      }}
+                      className="underline font-medium"
+                    >
                       Dispensar
                     </button>
                   </div>
@@ -606,18 +726,38 @@ export const App: React.FC = () => {
               </Notice>
             )}
             {tab === 'dashboard' && (
-              <DashboardView
-                stats={stats}
-                projects={projects}
-                tasks={tasks}
-                logs={logs}
-                onNavigate={handleCoreNavigate}
-                onClearAuditLogs={handleClearAuditLogs}
-              />
+              <ModuleErrorBoundary moduleName="Visão Geral">
+                <DashboardView
+                  projects={projects}
+                  tasks={tasks}
+                  logs={logs}
+                  onNavigate={handleCoreNavigate}
+                  onClearAuditLogs={handleClearAuditLogs}
+                />
+              </ModuleErrorBoundary>
             )}
-            {tab === 'system' && <SystemGuardView requestedTab={systemSubTabReq} />}
-            {tab === 'toolkit' && <ToolkitView />}
-            {tab === 'cloud' && <CloudHostView projects={projects} onRefresh={refreshProjects} logs={hostLogs} />}
+            {tab === 'system' && (
+              <ModuleErrorBoundary moduleName="Sistema & Proteção">
+                <SystemGuardView requestedTab={systemSubTabReq} />
+              </ModuleErrorBoundary>
+            )}
+            {tab === 'toolkit' && (
+              <ModuleErrorBoundary moduleName="Canivete Suíço Pro">
+                <ToolkitView />
+              </ModuleErrorBoundary>
+            )}
+            {tab === 'cloud' && (
+              <ModuleErrorBoundary moduleName="Cloud & Dev Host">
+                <CloudHostView projects={projects} onRefresh={refreshProjects} logs={hostLogs} />
+              </ModuleErrorBoundary>
+            )}
+            {tab === 'nexus-map' && (
+              <ModuleErrorBoundary moduleName="Mapa Nexus">
+                <Suspense fallback={<ViewSkeleton label="A carregar o Mapa Nexus" />}>
+                  <NexusMapView projects={projects} onNavigate={handleCoreNavigate} />
+                </Suspense>
+              </ModuleErrorBoundary>
+            )}
             {tab === 're-studio' && (
               <ModuleErrorBoundary moduleName="Laboratório RE">
                 <Suspense fallback={<ViewSkeleton label="A carregar Laboratório RE" />}>
@@ -657,13 +797,15 @@ export const App: React.FC = () => {
               </ModuleErrorBoundary>
             )}
             {tab === 'settings' && (
-              <SettingsView
-                settings={settings}
-                onSaveSettings={handleSaveSettings}
-                onRefreshProjects={refreshProjects}
-                onModulesChanged={refreshModules}
-                requestedTab={settingsSubTabReq}
-              />
+              <ModuleErrorBoundary moduleName="Definições & Cofre">
+                <SettingsView
+                  settings={settings}
+                  onSaveSettings={handleSaveSettings}
+                  onRefreshProjects={refreshProjects}
+                  onModulesChanged={refreshModules}
+                  requestedTab={settingsSubTabReq}
+                />
+              </ModuleErrorBoundary>
             )}
           </div>
         </main>
@@ -677,10 +819,7 @@ export const App: React.FC = () => {
             color: 'var(--nx-text-muted)',
           }}
         >
-          <div className="flex items-center gap-4">
-            <span>SO: {stats?.platform ?? '--'}</span>
-            <span className="hidden sm:inline">LAN: {stats?.localIp ?? '127.0.0.1'}</span>
-          </div>
+          <StatusBarTelemetry />
           <div className="flex items-center gap-4">
             <span>Tarefas em curso: {activeTaskCount}</span>
             <span>Sites ativos: {runningSitesCount}</span>

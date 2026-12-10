@@ -91,6 +91,7 @@ import { TaskManager } from '../electron/kernel/taskManager.js';
 import { registerIpcHandlers, type KernelContext } from '../electron/ipc.js';
 import { CaptureBrowserManager } from '../electron/sidecars/captureWindow.js';
 import { MediaCaptureView } from '../src/views/MediaCaptureView.js';
+import { ToastProvider } from '../src/components/ui/ToastProvider.js';
 
 const tempDirs: string[] = [];
 
@@ -369,6 +370,8 @@ function createMiniDomHarness(nexusApi: Record<string, unknown>) {
     Node: function Node() {},
     addEventListener() {},
     removeEventListener() {},
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
     nexus: nexusApi,
   };
 
@@ -385,7 +388,7 @@ function createMiniDomHarness(nexusApi: Record<string, unknown>) {
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevActEnv;
   };
 
-  return { container, findElements, clickElement, restore };
+  return { container, body: doc.body as MiniNode, findElements, clickElement, restore };
 }
 
 describe('apps/desktop media-capture sidecar & IPC handlers', () => {
@@ -1041,7 +1044,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
       // Mount 1: hydrate running task after tab switch
       const root1 = createRoot(container as unknown as Element);
       await act(async () => {
-        root1.render(React.createElement(MediaCaptureView));
+        root1.render(React.createElement(ToastProvider, null, React.createElement(MediaCaptureView)));
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -1100,7 +1103,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
       ];
       const root2 = createRoot(container as unknown as Element);
       await act(async () => {
-        root2.render(React.createElement(MediaCaptureView));
+        root2.render(React.createElement(ToastProvider, null, React.createElement(MediaCaptureView)));
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -1269,7 +1272,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
       // 1. Cross-task race: task-1 completes, task-2 starts & completes BEFORE deferred getTasks() resolves with [task-1 running]
       const root1 = createRoot(harness.container as unknown as Element);
       await act(async () => {
-        root1.render(React.createElement(MediaCaptureView));
+        root1.render(React.createElement(ToastProvider, null, React.createElement(MediaCaptureView)));
         await Promise.resolve();
       });
 
@@ -1362,7 +1365,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
 
       const root2 = createRoot(harness.container as unknown as Element);
       await act(async () => {
-        root2.render(React.createElement(MediaCaptureView));
+        root2.render(React.createElement(ToastProvider, null, React.createElement(MediaCaptureView)));
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -1395,7 +1398,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
 
       const root3 = createRoot(harness.container as unknown as Element);
       await act(async () => {
-        root3.render(React.createElement(MediaCaptureView));
+        root3.render(React.createElement(ToastProvider, null, React.createElement(MediaCaptureView)));
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -1477,7 +1480,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
     try {
       const root1 = createRoot(harness.container as unknown as Element);
       await act(async () => {
-        root1.render(React.createElement(MediaCaptureView));
+        root1.render(React.createElement(ToastProvider, null, React.createElement(MediaCaptureView)));
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -1498,8 +1501,9 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
       });
 
       expect(mediaCapturePageMock).toHaveBeenCalledTimes(1);
-      expect(harness.container.textContent).toContain('Publicação capturada em resolução máxima e registada no SQLite.');
-      expect(harness.container.textContent).not.toContain('DB read failed on mount');
+      expect(harness.body.textContent).toContain('Publicação capturada em resolução máxima e registada no SQLite.');
+      // The post-capture refresh keeps the success toast and does not raise a second read error.
+      expect(harness.body.textContent.split('DB read failed on mount').length - 1).toBe(1);
 
       await act(async () => {
         root1.unmount();
@@ -1520,7 +1524,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
 
       const root2 = createRoot(harness.container as unknown as Element);
       await act(async () => {
-        root2.render(React.createElement(MediaCaptureView));
+        root2.render(React.createElement(ToastProvider, null, React.createElement(MediaCaptureView)));
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -1536,7 +1540,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
       });
 
       expect(mediaDeleteMock).toHaveBeenCalledWith('cap-del-1');
-      expect(harness.container.textContent).toContain('Delete failed cleanly');
+      expect(harness.body.textContent).toContain('Delete failed cleanly');
 
       await act(async () => {
         root2.unmount();

@@ -11,12 +11,15 @@
   "scripts": {
     "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --outfile=dist-electron/main.cjs --external:electron --external:express --external:cors --external:http-proxy-middleware && esbuild electron/preload.ts --bundle --platform=node --format=cjs --outfile=dist-electron/preload.cjs --external:electron",
     "dev": "concurrently -k \"vite\" \"npm run build:electron && wait-on tcp:5173 && electron .\"",
-    "build": "vite build && npm run build:electron",
+    "build": "vite build && npm run check:bundle && npm run build:electron",
     "typecheck": "tsc --noEmit",
     "dist:win": "npm run build && electron-builder --win",
-    "dist:linux": "npm run build && electron-builder --linux AppImage deb"
+    "dist:linux": "npm run build && electron-builder --linux AppImage deb",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@nexus/ai-gateway": "*",
     "@nexus/cloud-sync": "*",
     "@nexus/contracts": "*",
@@ -26,17 +29,24 @@
     "@nexus/media-capture": "*",
     "@nexus/re-core": "*",
     "@nexus/security-engines": "*",
+    "@react-three/drei": "^9.122.0",
+    "@react-three/fiber": "^8.18.0",
+    "@react-three/postprocessing": "^2.19.1",
     "cors": "^2.8.5",
+    "d3-scale": "^4.0.3",
     "express": "^4.21.2",
     "http-proxy-middleware": "^3.0.3",
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "three": "^0.170.0"
   },
   "devDependencies": {
+    "@types/d3-scale": "^4.0.9",
     "@types/node": "^22.10.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "concurrently": "^9.1.2",
@@ -65,17 +75,27 @@
       {
         "from": "../../sidecars/voice-python",
         "to": "voice-python",
-        "filter": ["server.py", "requirements.txt"]
+        "filter": [
+          "server.py",
+          "requirements.txt"
+        ]
       },
       {
         "from": "build",
         "to": "build",
-        "filter": ["icon.png", "icon.ico"]
+        "filter": [
+          "icon.png",
+          "icon.ico"
+        ]
       }
     ],
     "win": {
       "icon": "build/icon.ico",
-      "target": ["nsis", "portable", "zip"]
+      "target": [
+        "nsis",
+        "portable",
+        "zip"
+      ]
     },
     "nsis": {
       "artifactName": "AStrians-Nexus-Setup-${version}.exe",
@@ -94,7 +114,10 @@
     "linux": {
       "icon": "build/icon.png",
       "maintainer": "Pedro Mira <dev@astrians.local>",
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "executableName": "astrians-nexus",
       "artifactName": "AStrians-Nexus-${version}-${arch}.${ext}",
       "category": "Utility"

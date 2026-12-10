@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, MessageSquare, Mic, Sparkles, Square, Volume2 } from 'lucide-react';
 import type { AIResponse, VoiceGenerationRecord } from '@nexus/contracts';
-import { Badge, Button, MeterBar, Notice, PageHeader } from '../components/ui/index.js';
+import { Badge, Button, MeterBar, Notice, PageHeader, useToast } from '../components/ui/index.js';
+import { formatDate } from '../lib/format.js';
 
 const VOCALIS_EXERCISES = [
   { id: 1, title: 'Simulador de Conflitos e Membros Passivos', category: 'Comunicação Interpessoal' },
@@ -24,11 +25,11 @@ interface VocalisProps {
 }
 
 export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onCompletedChange }) => {
+  const { toast } = useToast();
   const [selectedId, setSelectedId] = useState(1);
   const [responseText, setResponseText] = useState('');
   const [evaluating, setEvaluating] = useState(false);
   const [feedback, setFeedback] = useState<AIResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [voices, setVoices] = useState<VoiceGenerationRecord[]>([]);
   const [completedIds, setCompletedIds] = useState<number[]>(persistedCompletedIds ?? []);
 
@@ -102,8 +103,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
       return;
     }
 
-    setError(null);
-    setRecordSeconds(0);
+        setRecordSeconds(0);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -140,11 +140,11 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
       mr.start();
       setRecording(true);
     } catch (err) {
-      setError(
+      toast({ tone: 'error', text:
         err instanceof Error
           ? `Microfone indisponível (${err.message}). Pode continuar a escrever a sua resposta abaixo.`
           : 'Microfone indisponível neste dispositivo.'
-      );
+       });
     }
   };
 
@@ -160,8 +160,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
   const handleTranscribeRecording = async () => {
     if (!recordedBlob || transcribing) return;
     setTranscribing(true);
-    setError(null);
-    try {
+        try {
       const buf = await recordedBlob.arrayBuffer();
       let bin = '';
       const bytes = new Uint8Array(buf);
@@ -177,10 +176,10 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
       if (res.ok && res.text) {
         setResponseText((prev) => (prev.trim() ? `${prev.trim()}\n${res.text}` : res.text!));
       } else {
-        setError(res.error ?? 'Transcrição automática indisponível no Python local.');
+        toast({ tone: 'error', text: res.error ?? 'Transcrição automática indisponível no Python local.' });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao transcrever gravação.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao transcrever gravação.' });
     } finally {
       setTranscribing(false);
     }
@@ -216,7 +215,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
     };
     const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SR) {
-      setError('Ditado em direto (Web Speech API) indisponível neste runtime; grave o áudio ou escreva abaixo.');
+      toast({ tone: 'error', text: 'Ditado em direto (Web Speech API) indisponível neste runtime; grave o áudio ou escreva abaixo.' });
       return;
     }
     const rec = new SR();
@@ -243,8 +242,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
   const handleSynthesizeFeedbackVoice = async (text: string) => {
     if (synthBusy || voices.length === 0) return;
     setSynthBusy(true);
-    setError(null);
-    try {
+        try {
       const refVoice = voices[0]!;
       const res = await window.nexus.voiceSynthesize({
         engine: refVoice.engine,
@@ -258,10 +256,10 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
           setSynthAudioUrl(audio.dataUrl);
         }
       } else {
-        setError(res.error ?? 'Falha ao gerar áudio pelo Estúdio de Voz.');
+        toast({ tone: 'error', text: res.error ?? 'Falha ao gerar áudio pelo Estúdio de Voz.' });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao gerar voz do feedback.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao gerar voz do feedback.' });
     } finally {
       setSynthBusy(false);
     }
@@ -273,8 +271,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
     e.preventDefault();
     if (!responseText.trim() || evaluating) return;
     setEvaluating(true);
-    setError(null);
-    try {
+        try {
       const res = await window.nexus.askAI({
         prompt: `Exercício: ${selected.title}\nVícios de linguagem detetados: ${fluencyMetrics.fillerCount}\nPalavras: ${fluencyMetrics.wordCount}\nResposta do utilizador:\n${responseText}`,
         systemInstruction:
@@ -288,14 +285,14 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao avaliar resposta com o AI Gateway.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao avaliar resposta com o AI Gateway.' });
     } finally {
       setEvaluating(false);
     }
   };
 
   const downloadCertificate = () => {
-    const html = `<!doctype html><html lang="pt"><meta charset="utf-8"><title>Certificado Vocalis AI</title><body style="font-family:Georgia,serif;text-align:center;padding:4rem;background:#f7f7f5;color:#141413"><div style="border:4px double #c2410c;padding:3rem;background:#fff;max-width:720px;margin:auto"><h1>Certificado de Prática — Vocalis AI</h1><p>AStrians Nexus • Workspace de Oratória & Liderança</p><p>Exercícios avaliados nesta sessão: <strong>${completedIds.length} / ${VOCALIS_EXERCISES.length}</strong></p><p>Emitido em ${new Date().toLocaleDateString()}</p></div></body></html>`;
+    const html = `<!doctype html><html lang="pt"><meta charset="utf-8"><title>Certificado Vocalis AI</title><body style="font-family:Georgia,serif;text-align:center;padding:4rem;background:#f7f7f5;color:#141413"><div style="border:4px double #c2410c;padding:3rem;background:#fff;max-width:720px;margin:auto"><h1>Certificado de Prática — Vocalis AI</h1><p>AStrians Nexus • Workspace de Oratória & Liderança</p><p>Exercícios avaliados nesta sessão: <strong>${completedIds.length} / ${VOCALIS_EXERCISES.length}</strong></p><p>Emitido em ${formatDate(new Date())}</p></div></body></html>`;
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -356,7 +353,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
           })}
         </nav>
 
-        <form onSubmit={handleEvaluate} className="md:col-span-2 nx-surface p-5 space-y-4">
+        <form onSubmit={handleEvaluate} className="md:col-span-2 nx-surface p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm font-semibold flex items-center gap-2 text-[color:var(--nx-text)]">
               <MessageSquare className="w-4 h-4 text-[color:var(--nx-accent-fg)] shrink-0" aria-hidden="true" />
@@ -440,7 +437,6 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
             />
           </div>
 
-          {error && <Notice tone="error">{error}</Notice>}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-[color:var(--nx-text-muted)]">

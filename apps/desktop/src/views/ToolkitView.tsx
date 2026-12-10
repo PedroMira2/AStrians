@@ -30,6 +30,7 @@ import {
   Panel,
   Tabs,
   type TabItem,
+  useToast,
 } from '../components/ui/index.js';
 
 type ToolkitSubTab = 'actions' | 'health' | 'disks-net' | 'inventory';
@@ -45,6 +46,7 @@ const MAINTENANCE_ACTIONS: Array<{ id: string; label: string; description: strin
 ];
 
 export const ToolkitView: React.FC = () => {
+  const { toast } = useToast();
   const [subTab, setSubTab] = useState<ToolkitSubTab>('actions');
   const [health, setHealth] = useState<ToolkitHealthReport | null>(null);
   const [disks, setDisks] = useState<ToolkitDiskInfo[]>([]);
@@ -55,7 +57,6 @@ export const ToolkitView: React.FC = () => {
   const [invQuery, setInvQuery] = useState('');
   const [runningAction, setRunningAction] = useState<string | null>(null);
   const [actionResult, setActionResult] = useState<ToolkitActionResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const loadHealthAndDisks = async () => {
     try {
@@ -64,11 +65,11 @@ export const ToolkitView: React.FC = () => {
         window.nexus.toolkitDisks(),
         window.nexus.toolkitNetDiag(),
       ]);
-      setHealth(h);
-      setDisks(d);
-      setNetDiag(n);
+      setHealth(h ?? null);
+      setDisks(Array.isArray(d) ? d : []);
+      setNetDiag(n ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao recolher telemetria do sistema.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao recolher telemetria do sistema.' });
     }
   };
 
@@ -78,10 +79,10 @@ export const ToolkitView: React.FC = () => {
         window.nexus.toolkitPrograms(),
         window.nexus.toolkitDrivers(),
       ]);
-      setPrograms(progs);
-      setDrivers(drv);
+      setPrograms(Array.isArray(progs) ? progs : []);
+      setDrivers(Array.isArray(drv) ? drv : []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao carregar inventário.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao carregar inventário.' });
     }
   };
 
@@ -93,13 +94,12 @@ export const ToolkitView: React.FC = () => {
   const handleRunAction = async (actionId: string) => {
     if (runningAction) return;
     setRunningAction(actionId);
-    setError(null);
-    try {
+        try {
       const res = await window.nexus.toolkitRun(actionId);
       setActionResult(res);
       await loadHealthAndDisks();
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Erro ao executar ${actionId}.`);
+      toast({ tone: 'error', text: err instanceof Error ? err.message : `Erro ao executar ${actionId}.` });
     } finally {
       setRunningAction(null);
     }
@@ -142,7 +142,6 @@ export const ToolkitView: React.FC = () => {
         }
       />
 
-      {error && <Notice tone="error">{error}</Notice>}
 
       <Tabs
         items={tabs}
@@ -235,12 +234,12 @@ export const ToolkitView: React.FC = () => {
                   <div className="nx-kicker flex items-center gap-1.5">
                     <Cpu className="w-3.5 h-3.5" aria-hidden="true" /> CPU
                   </div>
-                  <div className="text-xl font-semibold nx-kpi">{health.cpuPercent}%</div>
+                  <div className="font-semibold nx-kpi">{health.cpuPercent}%</div>
                   <MeterBar value={health.cpuPercent} label="Carga de CPU" />
                 </div>
                 <div className="p-4 space-y-1.5">
                   <div className="nx-kicker">Memória RAM</div>
-                  <div className="text-xl font-semibold nx-kpi">{health.ramUsedPercent}%</div>
+                  <div className="font-semibold nx-kpi">{health.ramUsedPercent}%</div>
                   <MeterBar value={health.ramUsedPercent} tone="info" label="Uso de RAM" />
                   <div className="text-xs tabular-nums" style={{ color: 'var(--nx-text-muted)' }}>
                     {health.freeMemGb} GB livres / {health.totalMemGb} GB
@@ -250,7 +249,7 @@ export const ToolkitView: React.FC = () => {
                   <div className="nx-kicker flex items-center gap-1.5">
                     <Battery className="w-3.5 h-3.5" aria-hidden="true" /> Bateria & Sessão
                   </div>
-                  <div className="text-xl font-semibold nx-kpi">
+                  <div className="font-semibold nx-kpi">
                     {health.battery.present ? `${health.battery.percent ?? '--'}%` : `${health.uptimeHours}h`}
                   </div>
                   <div className="text-xs" style={{ color: 'var(--nx-text-muted)' }}>
@@ -261,7 +260,7 @@ export const ToolkitView: React.FC = () => {
                 </div>
                 <div className="p-4 space-y-1">
                   <div className="nx-kicker">Sistema & Updates</div>
-                  <div className="text-xl font-semibold nx-kpi">{health.pendingUpdatesCount} pendentes</div>
+                  <div className="font-semibold nx-kpi">{health.pendingUpdatesCount} pendentes</div>
                   <div className="pt-0.5">
                     <Badge tone={health.pendingReboot ? 'warning' : 'success'}>
                       {health.pendingReboot ? 'Reinício pendente' : 'Sem reinício pendente'}

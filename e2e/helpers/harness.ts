@@ -244,6 +244,20 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
       const applyPowerSettings = (antiSleep: boolean) => {
         powerBlockerState.active = antiSleep;
       };
+      const applyWindowTheme = () => {
+        if (mainWindow.isDestroyed()) return;
+        const theme = localDb.getSettings().theme;
+        const dark = theme === 'dark';
+        const background = dark ? '#0b0b0d' : '#f7f7f5';
+        mainWindow.setBackgroundColor(background);
+        if (process.platform === 'win32') {
+          mainWindow.setTitleBarOverlay({
+            color: background,
+            symbolColor: dark ? '#f4f4f2' : '#141413',
+            height: 48,
+          });
+        }
+      };
 
       const events: CapturedNexusEvent[] = [];
       const discordPayloads: Array<{ content: string; [k: string]: unknown }> = [];
@@ -290,6 +304,7 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
         tunnelManager,
         pocketbaseManager,
         applyPowerSettings,
+        applyWindowTheme,
         getWindow: () => mainWindow as unknown as BrowserWindow,
         defaultProjectsRoot: effectiveProjectsRoot,
       };

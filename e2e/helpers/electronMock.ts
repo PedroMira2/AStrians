@@ -65,6 +65,8 @@ export interface MockElectronState {
   powerBlockerNextId: number;
   activePowerBlockers: Set<number>;
   currentUrlDefault: string;
+  windowBackgrounds: string[];
+  titleBarOverlays: Array<{ color: string; symbolColor?: string; height?: number }>;
 }
 
 export interface ElectronMockController {
@@ -120,6 +122,8 @@ const { state, electronModuleMock, MockBrowserWindow, setActiveStateResolver, cr
     powerBlockerNextId: 1,
     activePowerBlockers: new Set<number>(),
     currentUrlDefault: 'https://www.facebook.com/e2e-post',
+    windowBackgrounds: [],
+    titleBarOverlays: [],
   });
 
   const internalState = createDefaultState(defaultBase);
@@ -157,6 +161,14 @@ const { state, electronModuleMock, MockBrowserWindow, setActiveStateResolver, cr
 
     public async loadFile(filePath: string): Promise<void> {
       this.currentUrl = `file://${filePath}`;
+    }
+
+    public setBackgroundColor(color: string): void {
+      this.ownerState.windowBackgrounds.push(color);
+    }
+
+    public setTitleBarOverlay(options: { color: string; symbolColor?: string; height?: number }): void {
+      this.ownerState.titleBarOverlays.push(options);
     }
 
     public focus(): void {}

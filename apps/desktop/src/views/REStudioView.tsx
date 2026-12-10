@@ -5,14 +5,15 @@ import { Button } from '../components/ui/Button.js';
 import { Badge } from '../components/ui/Badge.js';
 import { Notice } from '../components/ui/Notice.js';
 import { PageHeader } from '../components/ui/PageHeader.js';
+import { useToast } from '../components/ui/ToastProvider.js';
 
 export const REStudioView: React.FC = () => {
+  const { toast } = useToast();
   const [status, setStatus] = useState<{ available: boolean; reaRootPath: string; reason?: string } | null>(null);
   const [command, setCommand] = useState<ReCommandName>('analyze-javascript-application');
   const [targetPath, setTargetPath] = useState('');
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ReAnalysisResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     void window.nexus.reStatus().then(setStatus);
@@ -29,12 +30,11 @@ export const REStudioView: React.FC = () => {
   const handleRun = async () => {
     if (running) return;
     setRunning(true);
-    setError(null);
-    try {
+        try {
       const res = await window.nexus.reRun(command, command === 'doctor' ? undefined : targetPath);
       setResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao executar análise REA.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao executar análise REA.' });
     } finally {
       setRunning(false);
     }
@@ -65,9 +65,8 @@ export const REStudioView: React.FC = () => {
         </Notice>
       )}
 
-      {error && <Notice tone="error">{error}</Notice>}
 
-      <div className="nx-surface p-5 space-y-4">
+      <div className="nx-surface p-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           <div>
             <label htmlFor="nx-rea-command" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">

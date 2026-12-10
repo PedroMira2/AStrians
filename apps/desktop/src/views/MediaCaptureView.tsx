@@ -27,6 +27,7 @@ import {
   Notice,
   PageHeader,
   Panel,
+  useToast,
 } from '../components/ui/index.js';
 
 type FfmpegPostMode = 'none' | MediaAudioFormat | 'remux-mp4';
@@ -63,6 +64,7 @@ function pickNewestMediaTask(tasks: TaskRecord[]): TaskRecord | null {
 }
 
 export const MediaCaptureView: React.FC = () => {
+  const { toast } = useToast();
   const [captures, setCaptures] = useState<MediaCaptureRecord[]>([]);
   const [ffmpegOk, setFfmpegOk] = useState<boolean>(false);
   const [directUrl, setDirectUrl] = useState('');
@@ -90,7 +92,7 @@ export const MediaCaptureView: React.FC = () => {
     if (listRes.status === 'fulfilled') {
       setCaptures(listRes.value);
     } else if (!preserveNotice) {
-      setNotice({
+      toast({
         tone: 'warning',
         text:
           listRes.reason instanceof Error
@@ -156,12 +158,12 @@ export const MediaCaptureView: React.FC = () => {
   const handleOpenBrowser = async () => {
     try {
       await window.nexus.mediaOpenBrowser('https://www.facebook.com');
-      setNotice({
+      toast({
         tone: 'info',
         text: 'Janela isolada aberta com partição de sessão própria e proteção reforçada.',
       });
     } catch (err) {
-      setNotice({
+      toast({
         tone: 'error',
         text: err instanceof Error ? err.message : 'Falha ao abrir janela isolada.',
       });
@@ -170,7 +172,7 @@ export const MediaCaptureView: React.FC = () => {
 
   const handleCancel = async () => {
     setCanceling(true);
-    setNotice({ tone: 'warning', text: 'A cancelar captura/processamento em curso...' });
+    toast({ tone: 'warning', text: 'A cancelar captura/processamento em curso...' });
     try {
       const res = await window.nexus.mediaCancel();
       if (!res.canceled && mountedRef.current) {
@@ -181,13 +183,13 @@ export const MediaCaptureView: React.FC = () => {
               ? { ...prev, status: 'canceled', message: 'Operação já não se encontrava ativa.' }
               : prev
           );
-          setNotice({ tone: 'info', text: 'Nenhuma captura ativa em curso; estado atualizado.' });
+          toast({ tone: 'info', text: 'Nenhuma captura ativa em curso; estado atualizado.' });
         }
       }
     } catch (err) {
       if (!mountedRef.current) return;
       setCanceling(false);
-      setNotice({
+      toast({
         tone: 'error',
         text: err instanceof Error ? err.message : 'Não foi possível cancelar a operação.',
       });
@@ -196,30 +198,29 @@ export const MediaCaptureView: React.FC = () => {
 
   const handleCapture = async () => {
     setBusy(true);
-    setNotice(null);
-    try {
+        try {
       const res = await window.nexus.mediaCapturePage(buildDownloadOptions());
       if (!mountedRef.current) return;
       if (res.ok) {
-        setNotice({
+        toast({
           tone: 'success',
           text: 'Publicação capturada em resolução máxima e registada no SQLite.',
         });
         await loadAll(true);
       } else if (res.canceled) {
-        setNotice({
+        toast({
           tone: 'warning',
           text: res.error ?? 'Captura cancelada pelo utilizador.',
         });
       } else {
-        setNotice({ tone: 'warning', text: res.error ?? 'Não foi possível capturar a página aberta.' });
+        toast({ tone: 'warning', text: res.error ?? 'Não foi possível capturar a página aberta.' });
       }
     } catch (err) {
       if (!mountedRef.current) return;
       if (isCanceledMessage(err)) {
-        setNotice({ tone: 'warning', text: 'Captura cancelada pelo utilizador.' });
+        toast({ tone: 'warning', text: 'Captura cancelada pelo utilizador.' });
       } else {
-        setNotice({
+        toast({
           tone: 'error',
           text: err instanceof Error ? err.message : 'Erro ao extrair conteúdo.',
         });
@@ -236,12 +237,11 @@ export const MediaCaptureView: React.FC = () => {
     e.preventDefault();
     if (!directUrl.trim() || isBusy) return;
     setBusy(true);
-    setNotice(null);
-    try {
+        try {
       const rec = await window.nexus.mediaDownloadUrl(directUrl.trim(), buildDownloadOptions());
       if (!mountedRef.current) return;
       setDirectUrl('');
-      setNotice({
+      toast({
         tone: 'success',
         text: `Extração direta concluída (${rec.imageCount} img, ${rec.videoCount} vid) em ${rec.destinationDir}.`,
       });
@@ -249,9 +249,9 @@ export const MediaCaptureView: React.FC = () => {
     } catch (err) {
       if (!mountedRef.current) return;
       if (isCanceledMessage(err)) {
-        setNotice({ tone: 'warning', text: 'Captura cancelada pelo utilizador.' });
+        toast({ tone: 'warning', text: 'Captura cancelada pelo utilizador.' });
       } else {
-        setNotice({
+        toast({
           tone: 'error',
           text: err instanceof Error ? err.message : 'Não foi possível descarregar diretamente desta URL.',
         });
@@ -270,20 +270,19 @@ export const MediaCaptureView: React.FC = () => {
       ffmpegMode === 'mp3' || ffmpegMode === 'm4a' || ffmpegMode === 'wav' ? ffmpegMode : 'mp3';
     setBusy(true);
     setFfmpegBusyId(capture.id);
-    setNotice(null);
-    try {
+        try {
       const res = await window.nexus.mediaExtractAudio(capture.destinationDir, format);
       if (!mountedRef.current) return;
-      setNotice({
+      toast({
         tone: 'success',
         text: `Áudio ${res.format.toUpperCase()} extraído em ${res.outputPath}.`,
       });
     } catch (err) {
       if (!mountedRef.current) return;
       if (isCanceledMessage(err)) {
-        setNotice({ tone: 'warning', text: 'Extração de áudio cancelada pelo utilizador.' });
+        toast({ tone: 'warning', text: 'Extração de áudio cancelada pelo utilizador.' });
       } else {
-        setNotice({
+        toast({
           tone: 'error',
           text: err instanceof Error ? err.message : 'Erro ao extrair áudio com FFmpeg.',
         });
@@ -300,20 +299,19 @@ export const MediaCaptureView: React.FC = () => {
   const handleMergeStreams = async () => {
     if (!ffmpegOk || isBusy || !mergeVideoPath || !mergeAudioPath) return;
     setBusy(true);
-    setNotice(null);
-    try {
+        try {
       const res = await window.nexus.mediaMergeStreams(mergeVideoPath, mergeAudioPath);
       if (!mountedRef.current) return;
-      setNotice({
+      toast({
         tone: 'success',
         text: `Vídeo e áudio fundidos com sucesso em ${res.outputPath}.`,
       });
     } catch (err) {
       if (!mountedRef.current) return;
       if (isCanceledMessage(err)) {
-        setNotice({ tone: 'warning', text: 'Fusão de fluxos cancelada pelo utilizador.' });
+        toast({ tone: 'warning', text: 'Fusão de fluxos cancelada pelo utilizador.' });
       } else {
-        setNotice({
+        toast({
           tone: 'error',
           text: err instanceof Error ? err.message : 'Erro ao fundir vídeo e áudio com FFmpeg.',
         });
@@ -329,9 +327,9 @@ export const MediaCaptureView: React.FC = () => {
   const handleExportReport = async () => {
     try {
       const filePath = await window.nexus.mediaExportReport();
-      setNotice({ tone: 'success', text: `Relatório forense HTML gerado em ${filePath}` });
+      toast({ tone: 'success', text: `Relatório forense HTML gerado em ${filePath}` });
     } catch (err) {
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao gerar relatório.' });
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao gerar relatório.' });
     }
   };
 
@@ -365,7 +363,7 @@ export const MediaCaptureView: React.FC = () => {
         }
       />
 
-      <div className="nx-surface p-5 space-y-4">
+      <div className="nx-surface p-4 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" onClick={() => void handleOpenBrowser()}>
             <Globe className="w-4 h-4 text-[color:var(--nx-accent-fg)]" aria-hidden="true" />
@@ -468,7 +466,7 @@ export const MediaCaptureView: React.FC = () => {
                     if (mountedRef.current && typeof p === 'string' && p) setMergeVideoPath(p);
                   } catch (err) {
                     if (!mountedRef.current) return;
-                    setNotice({
+                    toast({
                       tone: 'error',
                       text: err instanceof Error ? err.message : 'Erro ao selecionar ficheiro de vídeo.',
                     });
@@ -503,7 +501,7 @@ export const MediaCaptureView: React.FC = () => {
                     if (mountedRef.current && typeof p === 'string' && p) setMergeAudioPath(p);
                   } catch (err) {
                     if (!mountedRef.current) return;
-                    setNotice({
+                    toast({
                       tone: 'error',
                       text: err instanceof Error ? err.message : 'Erro ao selecionar ficheiro de áudio.',
                     });
@@ -552,7 +550,6 @@ export const MediaCaptureView: React.FC = () => {
           </div>
         )}
 
-        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       </div>
 
       <Panel
@@ -613,7 +610,7 @@ export const MediaCaptureView: React.FC = () => {
                         await window.nexus.mediaOpenFolder(c.destinationDir);
                       } catch (err) {
                         if (!mountedRef.current) return;
-                        setNotice({
+                        toast({
                           tone: 'error',
                           text: err instanceof Error ? err.message : 'Erro ao abrir pasta da captura.',
                         });
@@ -633,7 +630,7 @@ export const MediaCaptureView: React.FC = () => {
                         await loadAll(true);
                       } catch (err) {
                         if (!mountedRef.current) return;
-                        setNotice({
+                        toast({
                           tone: 'error',
                           text: err instanceof Error ? err.message : 'Erro ao remover registo de captura.',
                         });
@@ -663,7 +660,7 @@ export const MediaCaptureView: React.FC = () => {
             await loadAll(true);
           } catch (err) {
             if (!mountedRef.current) return;
-            setNotice({
+            toast({
               tone: 'error',
               text: err instanceof Error ? err.message : 'Erro ao limpar histórico de capturas.',
             });

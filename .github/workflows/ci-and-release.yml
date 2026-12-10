@@ -26,6 +26,7 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:e2e
       - run: python -m unittest scripts/verify_phase1_static.py sidecars/voice-python/test_server.py -v
 
   package-release:

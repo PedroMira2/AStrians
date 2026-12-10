@@ -20,7 +20,7 @@ export const Notice: React.FC<{
   return (
     <div
       role={tone === 'error' || tone === 'warning' ? 'alert' : 'status'}
-      aria-live="polite"
+      aria-live={tone === 'error' || tone === 'warning' ? 'assertive' : 'polite'}
       style={{ backgroundColor: bg, borderColor: color, color: 'var(--nx-text-primary)' }}
       className={`px-3.5 py-2.5 rounded-md border-l-2 text-xs flex items-start gap-2.5 ${className}`}
     >

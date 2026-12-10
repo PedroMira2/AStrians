@@ -7,6 +7,10 @@ import { FilterPills } from '../components/ui/FilterPills.js';
 import { Notice } from '../components/ui/Notice.js';
 import { PageHeader, EmptyState } from '../components/ui/PageHeader.js';
 import { Panel } from '../components/ui/Panel.js';
+import { useToast } from '../components/ui/ToastProvider.js';
+import { CapitalBarChart } from '../components/charts/CapitalBarChart.js';
+import { ScenarioFanChart } from '../components/charts/ScenarioFanChart.js';
+import { horizonMonths } from '../components/charts/chartMath.js';
 
 type MarketFilter = 'all' | 'us' | 'b3' | 'eu';
 
@@ -18,6 +22,7 @@ function classifyMarket(exchange: string, b3Ticker?: string): Exclude<MarketFilt
 }
 
 export const RadarInvestView: React.FC = () => {
+  const { toast } = useToast();
   const [reports, setReports] = useState<RadarReport[]>([]);
   const [tickerFilter, setTickerFilter] = useState('');
   const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
@@ -28,7 +33,7 @@ export const RadarInvestView: React.FC = () => {
   const [targetId, setTargetId] = useState('');
   const [comparison, setComparison] = useState<RadarComparisonResult | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [chartTicker, setChartTicker] = useState('');
 
   const loadReports = async () => {
     const list: RadarReport[] = await window.nexus.investList();
@@ -72,18 +77,35 @@ export const RadarInvestView: React.FC = () => {
     });
   }, [latest, tickerFilter, marketFilter]);
 
+  const chartOpportunity = useMemo(
+    () => filteredOpps.find((item) => item.ticker === chartTicker) ?? filteredOpps[0] ?? null,
+    [filteredOpps, chartTicker]
+  );
+
+  const chartRows = useMemo(
+    () =>
+      filteredOpps.slice(0, 6).map((item) => ({
+        ticker: item.ticker,
+        name: item.name,
+        rate:
+          scenario === 0 ? item.returnBearPct : scenario === 1 ? item.returnBasePct : item.returnBullPct,
+      })),
+    [filteredOpps, scenario]
+  );
+
+  const chartMonths = horizonMonths(chartOpportunity?.horizonLabel, 12);
+
   const handleScan = async () => {
     setScanning(true);
-    setError(null);
-    try {
+        try {
       const res = await window.nexus.investRunScan(tickerFilter.trim() || undefined, { provider: providerMode });
       if (res.ok) {
         await loadReports();
       } else {
-        setError(res.error ?? 'Falha ao executar scan.');
+        toast({ tone: 'error', text: res.error ?? 'Falha ao executar scan.' });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro inesperado ao executar scan.');
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Erro inesperado ao executar scan.' });
     } finally {
       setScanning(false);
     }
@@ -132,7 +154,6 @@ export const RadarInvestView: React.FC = () => {
         }
       />
 
-      {error && <Notice tone="error">{error}</Notice>}
 
       {!latest ? (
         <EmptyState
@@ -238,6 +259,53 @@ export const RadarInvestView: React.FC = () => {
               />
             </div>
           </div>
+
+          <Panel
+            title="Projeção de Capital & Cenários"
+            titleId="nx-radar-projection-title"
+            description={`Evolução do capital simulado e comparação de retorno no cenário ${scenarioLabel.toLowerCase()}.`}
+            actions={
+              chartOpportunity ? (
+                <select
+                  aria-label="Selecionar ativo para projeção"
+                  value={chartOpportunity.ticker}
+                  onChange={(e) => setChartTicker(e.target.value)}
+                  className="nx-input py-1 text-xs w-52"
+                >
+                  {filteredOpps.map((item) => (
+                    <option key={`${item.rank}_${item.ticker}`} value={item.ticker}>
+                      {item.ticker} — {item.name}
+                    </option>
+                  ))}
+                </select>
+              ) : undefined
+            }
+          >
+            {chartOpportunity ? (
+              <div className="space-y-6">
+                <ScenarioFanChart
+                  ticker={chartOpportunity.ticker}
+                  capital={capital}
+                  months={chartMonths}
+                  returns={{
+                    bear: chartOpportunity.returnBearPct,
+                    base: chartOpportunity.returnBasePct,
+                    bull: chartOpportunity.returnBullPct,
+                  }}
+                  activeScenario={scenario}
+                />
+                <div className="space-y-2">
+                  <h3 className="nx-kicker">Capital final por ativo — cenário {scenarioLabel.toLowerCase()}</h3>
+                  <CapitalBarChart capital={capital} rows={chartRows} />
+                </div>
+              </div>
+            ) : (
+              <EmptyState
+                title="Sem ativo selecionado"
+                description="Ajuste o filtro ou execute um novo radar para projetar capital."
+              />
+            )}
+          </Panel>
 
           {filteredOpps.length === 0 ? (
             <EmptyState

@@ -25,8 +25,10 @@ import type {
 import { Button } from '../components/ui/Button.js';
 import { Badge } from '../components/ui/Badge.js';
 import { Notice } from '../components/ui/Notice.js';
+import { useToast } from '../components/ui/ToastProvider.js';
 import { PageHeader, EmptyState } from '../components/ui/PageHeader.js';
 import { Tabs, type TabItem } from '../components/ui/Tabs.js';
+import { formatDateTime } from '../lib/format.js';
 
 export type SettingsSubTab = 'vault' | 'modules' | 'scheduler' | 'migration';
 
@@ -94,27 +96,38 @@ export const SettingsView: React.FC<Props> = ({
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [updateDownloadReady, setUpdateDownloadReady] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     if (requestedTab?.tab) setSubTab(requestedTab.tab);
   }, [requestedTab]);
 
   const reload = async () => {
-    const [mods, v, prev, j, sy] = await Promise.all([
-      window.nexus.getModules(),
-      window.nexus.vaultStatus(),
-      window.nexus.previewLegacyMigration(),
-      window.nexus.schedulerList(),
-      window.nexus.syncStatus(),
-    ]);
-    setModules(mods);
-    setVaultInfo(v);
-    setMigrationPreview(prev);
-    setJobs(j);
-    const intervalMap: Record<string, number> = {};
-    for (const item of j) intervalMap[item.id] = item.intervalMinutes;
-    setJobIntervals(intervalMap);
-    setSyncStatus(sy);
+    try {
+      const [mods, v, prev, j, sy] = await Promise.all([
+        window.nexus.getModules(),
+        window.nexus.vaultStatus(),
+        window.nexus.previewLegacyMigration(),
+        window.nexus.schedulerList(),
+        window.nexus.syncStatus(),
+      ]);
+      setModules(Array.isArray(mods) ? mods : []);
+      setVaultInfo(v ?? null);
+      setMigrationPreview(prev ?? null);
+      const jobList = Array.isArray(j) ? j : [];
+      setJobs(jobList);
+      const intervalMap: Record<string, number> = {};
+      for (const item of jobList) intervalMap[item.id] = item.intervalMinutes;
+      setJobIntervals(intervalMap);
+      setSyncStatus(sy ?? null);
+    } catch (err) {
+      setModules([]);
+      setJobs([]);
+      toast({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Falha ao carregar módulos e definições.',
+      });
+    }
   };
 
   useEffect(() => {
@@ -186,7 +199,7 @@ export const SettingsView: React.FC<Props> = ({
           aria-labelledby="nx-settings-tab-vault"
           className="space-y-4"
         >
-          <section className="nx-surface p-5 space-y-4" aria-labelledby="nx-section-vault">
+          <section className="nx-surface p-4 space-y-4" aria-labelledby="nx-section-vault">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <KeyRound className="w-4 h-4 text-[color:var(--nx-accent)]" aria-hidden="true" />
@@ -382,7 +395,7 @@ export const SettingsView: React.FC<Props> = ({
           aria-labelledby="nx-settings-tab-modules"
           className="space-y-4"
         >
-          <section className="nx-surface p-5 space-y-4" aria-labelledby="nx-section-modules">
+          <section className="nx-surface p-4 space-y-4" aria-labelledby="nx-section-modules">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <Layers className="w-4 h-4 text-[color:var(--nx-accent)]" aria-hidden="true" />
@@ -450,7 +463,7 @@ export const SettingsView: React.FC<Props> = ({
           className="space-y-4"
         >
           {/* Alertas & Webhook Discord */}
-          <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-section-alerts">
+          <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-section-alerts">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <Bell className="w-4 h-4 text-[color:var(--nx-info)]" aria-hidden="true" />
@@ -481,7 +494,7 @@ export const SettingsView: React.FC<Props> = ({
           </section>
 
           {/* Agendador Central */}
-          <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-section-scheduler">
+          <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-section-scheduler">
             <div className="flex items-center gap-2 font-semibold text-sm">
               <Clock className="w-4 h-4 text-[color:var(--nx-warning)]" aria-hidden="true" />
               <h2 id="nx-section-scheduler">Agendador de Tarefas Recorrentes</h2>
@@ -500,7 +513,7 @@ export const SettingsView: React.FC<Props> = ({
                       <div className="font-medium text-sm text-[color:var(--nx-text)]">{job.name}</div>
                       <div className="text-[color:var(--nx-text-muted)] mt-0.5 tabular-nums">
                         A cada {job.intervalMinutes} min • Última execução:{' '}
-                        {job.lastRunAt ? new Date(job.lastRunAt).toLocaleString() : 'Nunca'} ({job.lastStatus ?? '—'})
+                        {job.lastRunAt ? formatDateTime(job.lastRunAt) : 'Nunca'} ({job.lastStatus ?? '—'})
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -573,7 +586,7 @@ export const SettingsView: React.FC<Props> = ({
           className="space-y-4"
         >
           {/* Migração Legada */}
-          <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-section-migration">
+          <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-section-migration">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <Database className="w-4 h-4 text-[color:var(--nx-success)]" aria-hidden="true" />
@@ -653,7 +666,7 @@ export const SettingsView: React.FC<Props> = ({
           </section>
 
           {/* Sincronização Portátil Cifrada (AES-256-GCM) & Atualizações */}
-          <section className="nx-surface p-5 space-y-4" aria-labelledby="nx-section-sync">
+          <section className="nx-surface p-4 space-y-4" aria-labelledby="nx-section-sync">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <Cloud className="w-4 h-4 text-[color:var(--nx-info)]" aria-hidden="true" />
@@ -839,7 +852,7 @@ export const SettingsView: React.FC<Props> = ({
             {syncStatus?.lastSyncAt && (
               <div className="text-xs text-[color:var(--nx-text-muted)]">
                 Última sincronização remota ({syncStatus.provider}):{' '}
-                {new Date(syncStatus.lastSyncAt).toLocaleString()} — {syncStatus.lastResult}
+                {formatDateTime(syncStatus.lastSyncAt)} — {syncStatus.lastResult}
               </div>
             )}
             {syncNotice && <Notice tone={syncNotice.tone}>{syncNotice.text}</Notice>}

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Mic, Play, Trash2, Volume2 } from 'lucide-react';
 import type { VoiceEngine, VoiceEnvironmentStatus, VoiceGenerationRecord } from '@nexus/contracts';
-import { Badge, Button, EmptyState, Notice, PageHeader, Panel } from '../components/ui/index.js';
+import { Badge, Button, EmptyState, Notice, PageHeader, Panel, useToast } from '../components/ui/index.js';
 
 export const VoiceStudioView: React.FC = () => {
+  const { toast } = useToast();
   const [status, setStatus] = useState<{
     running: boolean;
     dependencies?: Record<string, boolean>;
@@ -41,8 +42,7 @@ export const VoiceStudioView: React.FC = () => {
     e.preventDefault();
     if (!samplePath || !text.trim() || busy) return;
     setBusy(true);
-    setFeedback(null);
-    try {
+        try {
       const res = await window.nexus.voiceSynthesize({
         engine,
         voiceName,
@@ -51,13 +51,13 @@ export const VoiceStudioView: React.FC = () => {
         refText,
       });
       if (res.ok && res.record) {
-        setFeedback({ tone: 'success', text: `Áudio gerado: ${res.record.fileName}` });
+        toast({ tone: 'success', text: `Áudio gerado: ${res.record.fileName}` });
         await loadAll();
       } else {
-        setFeedback({ tone: 'error', text: res.error ?? 'Falha na síntese de voz.' });
+        toast({ tone: 'error', text: res.error ?? 'Falha na síntese de voz.' });
       }
     } catch (err) {
-      setFeedback({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao comunicar com o sidecar.' });
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao comunicar com o sidecar.' });
     } finally {
       setBusy(false);
     }
@@ -86,10 +86,9 @@ export const VoiceStudioView: React.FC = () => {
                 loading={venvBusy}
                 onClick={async () => {
                   setVenvBusy(true);
-                  setFeedback(null);
-                  try {
+                                    try {
                     const res = await window.nexus.voiceSetupVenv();
-                    setFeedback({
+                    toast({
                       tone: res.ok ? 'success' : 'error',
                       text: res.ok
                         ? `Ambiente venv configurado em ${res.pythonPath}`
@@ -127,7 +126,7 @@ export const VoiceStudioView: React.FC = () => {
         </div>
       )}
 
-      <form onSubmit={handleSynthesize} className="nx-surface p-5 space-y-4">
+      <form onSubmit={handleSynthesize} className="nx-surface p-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label htmlFor="nx-voice-engine" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
@@ -210,7 +209,6 @@ export const VoiceStudioView: React.FC = () => {
           />
         </div>
 
-        {feedback && <Notice tone={feedback.tone}>{feedback.text}</Notice>}
 
         <div className="flex justify-end">
           <Button
@@ -263,7 +261,7 @@ export const VoiceStudioView: React.FC = () => {
                         if (res.ok && res.dataUrl) {
                           setAudioUrls((prev) => ({ ...prev, [item.id]: res.dataUrl! }));
                         } else {
-                          setFeedback({ tone: 'error', text: res.error ?? 'Não foi possível ler o áudio.' });
+                          toast({ tone: 'error', text: res.error ?? 'Não foi possível ler o áudio.' });
                         }
                       }}
                     >

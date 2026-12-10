@@ -15,9 +15,12 @@
   "scripts": {
     "dev": "npm --workspace=apps/desktop run dev",
     "build": "npm --workspace=apps/desktop run build",
-    "typecheck": "npm --workspaces --if-present run typecheck",
+    "typecheck": "npm --workspaces --if-present run typecheck && npm run typecheck:e2e",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "vitest run --config e2e/vitest.e2e.config.ts",
+    "test:all": "npm test && npm run test:e2e",
     "dist:win": "npm --workspace=apps/desktop run dist:win",
     "dist:linux": "npm --workspace=apps/desktop run dist:linux"
   },

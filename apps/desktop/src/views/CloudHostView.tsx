@@ -40,8 +40,10 @@ import {
   PageHeader,
   Panel,
   Tabs,
+  useToast,
   type TabItem,
 } from '../components/ui/index.js';
+import { formatDateTime } from '../lib/format.js';
 
 interface Props {
   projects: HostedProject[];
@@ -52,7 +54,8 @@ interface Props {
 type HostStatusFilter = 'all' | 'running' | 'stopped';
 type CloudSubTab = 'projects' | 'templates' | 'tunnels' | 'db-debug';
 
-export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) => {
+const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
+  const { toast } = useToast();
   const [subTab, setSubTab] = useState<CloudSubTab>('projects');
   const [selected, setSelected] = useState<HostedProject | null>(null);
   const [envPairs, setEnvPairs] = useState<EnvPair[]>([]);
@@ -63,7 +66,6 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<HostStatusFilter>('all');
   const [projectQuery, setProjectQuery] = useState('');
-  const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'error'; text: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
@@ -89,27 +91,34 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
   const [binaryBusy, setBinaryBusy] = useState<'cloudflared' | 'pocketbase' | null>(null);
 
   const refreshAux = async () => {
-    const [b, m, envTpl, tools, tun, pb, tbls, cfg] = await Promise.all([
-      window.nexus.listBackups(),
-      window.nexus.getHostMetrics(),
-      window.nexus.hostEnvTemplates(),
-      window.nexus.hostDevDiagnosis(),
-      window.nexus.hostTunnelStatus(),
-      window.nexus.hostPocketBaseStatus(),
-      window.nexus.dbListTables(),
-      window.nexus.getSettings(),
-    ]);
-    setBackups(b);
-    setMetrics(m);
-    setEnvTemplates(envTpl);
-    setDevTools(tools);
-    setTunnel(tun);
-    setPocketbase(pb);
-    setTables(tbls);
-    setAutoRestart(Boolean(cfg.hostAutoRestart));
-    if (!selectedTable && tbls[0]) {
-      setSelectedTable(tbls[0]);
-      setTableData(await window.nexus.dbQueryTable(tbls[0], 30));
+    try {
+      const [b, m, envTpl, tools, tun, pb, tbls, cfg] = await Promise.all([
+        window.nexus.listBackups(),
+        window.nexus.getHostMetrics(),
+        window.nexus.hostEnvTemplates(),
+        window.nexus.hostDevDiagnosis(),
+        window.nexus.hostTunnelStatus(),
+        window.nexus.hostPocketBaseStatus(),
+        window.nexus.dbListTables(),
+        window.nexus.getSettings(),
+      ]);
+      setBackups(Array.isArray(b) ? b : []);
+      setMetrics(m ?? null);
+      setEnvTemplates(Array.isArray(envTpl) ? envTpl : []);
+      setDevTools(Array.isArray(tools) ? tools : []);
+      setTunnel(tun ?? null);
+      setPocketbase(pb ?? null);
+      setTables(Array.isArray(tbls) ? tbls : []);
+      setAutoRestart(Boolean(cfg?.hostAutoRestart));
+      if (!selectedTable && Array.isArray(tbls) && tbls[0]) {
+        setSelectedTable(tbls[0]);
+        setTableData((await window.nexus.dbQueryTable(tbls[0], 30)) ?? null);
+      }
+    } catch (err) {
+      toast({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Falha ao carregar métricas e backups do host.',
+      });
     }
   };
 
@@ -119,7 +128,10 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
 
   useEffect(() => {
     if (selected) {
-      void window.nexus.readProjectEnv(selected.projectPath).then(setEnvPairs);
+      window.nexus
+        .readProjectEnv(selected.projectPath)
+        .then((pairs) => setEnvPairs(Array.isArray(pairs) ? pairs : []))
+        .catch(() => setEnvPairs([]));
     }
   }, [selected]);
 
@@ -138,15 +150,14 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
   }, [projects, statusFilter, projectQuery]);
 
   const handleAddProject = async () => {
-    setNotice(null);
     const dir = await window.nexus.selectFolder('Selecionar pasta do projeto web/API');
     if (!dir) return;
     try {
       await window.nexus.addHostedProject(dir);
       await onRefresh();
-      setNotice({ tone: 'success', text: `Projeto registado a partir de ${dir}.` });
+      toast({ tone: 'success', text: `Projeto registado a partir de ${dir}.` });
     } catch (err) {
-      setNotice({
+      toast({
         tone: 'error',
         text: err instanceof Error ? err.message : 'Falha ao adicionar projeto.',
       });
@@ -155,19 +166,18 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
 
   const handleToggleProject = async (p: HostedProject) => {
     setBusyId(p.id);
-    setNotice(null);
     try {
       if (p.status === 'running') {
         await window.nexus.stopHostedProject(p.id);
-        setNotice({ tone: 'info', text: `Projeto "${p.name}" parado.` });
+        toast({ tone: 'info', text: `Projeto "${p.name}" parado.` });
       } else {
         await window.nexus.startHostedProject(p.id);
-        setNotice({ tone: 'success', text: `Projeto "${p.name}" ativo na porta :${p.port}.` });
+        toast({ tone: 'success', text: `Projeto "${p.name}" ativo na porta :${p.port}.` });
       }
       await onRefresh();
       await refreshAux();
     } catch (err) {
-      setNotice({
+      toast({
         tone: 'error',
         text: err instanceof Error ? err.message : `Falha ao alterar estado de "${p.name}".`,
       });
@@ -180,9 +190,9 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
     if (!selected) return;
     try {
       await window.nexus.writeProjectEnv(selected.projectPath, envPairs);
-      setNotice({ tone: 'success', text: `Variáveis .env guardadas em "${selected.name}".` });
+      toast({ tone: 'success', text: `Variáveis .env guardadas em "${selected.name}".` });
     } catch (err) {
-      setNotice({
+      toast({
         tone: 'error',
         text: err instanceof Error ? err.message : 'Falha ao gravar ficheiro .env.',
       });
@@ -194,14 +204,13 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
     const parent = await window.nexus.selectFolder('Selecionar pasta onde criar o projeto template');
     if (!parent) return;
     setTplBusy(true);
-    setNotice(null);
     try {
       const created = await window.nexus.hostInstallTemplate(parent, tplId, tplName.trim());
       await onRefresh();
       setSubTab('projects');
-      setNotice({ tone: 'success', text: `Projeto "${created.name}" criado e registado na porta :${created.port}.` });
+      toast({ tone: 'success', text: `Projeto "${created.name}" criado e registado na porta :${created.port}.` });
     } catch (err) {
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao gerar template.' });
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Falha ao gerar template.' });
     } finally {
       setTplBusy(false);
     }
@@ -218,7 +227,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
       });
       setAiDebugReply(res.text);
     } catch (err) {
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao consultar AI Debugger.' });
+      toast({ tone: 'error', text: err instanceof Error ? err.message : 'Erro ao consultar AI Debugger.' });
     } finally {
       setAiDebugBusy(false);
     }
@@ -245,7 +254,6 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
         }
       />
 
-      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
 
       <Tabs
         items={hostTabs}
@@ -262,19 +270,19 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
               <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--nx-border)] text-sm tabular-nums">
                 <div className="p-4">
                   <span className="nx-kicker block">Requisições WAF</span>
-                  <strong className="text-xl font-semibold nx-kpi">{metrics.totalRequests}</strong>
+                  <strong className="font-semibold nx-kpi">{metrics.totalRequests}</strong>
                 </div>
                 <div className="p-4">
                   <span className="nx-kicker block">Taxa de Erros</span>
-                  <strong className="text-xl font-semibold nx-kpi">{metrics.errorRatePercent}%</strong>
+                  <strong className="font-semibold nx-kpi">{metrics.errorRatePercent}%</strong>
                 </div>
                 <div className="p-4">
                   <span className="nx-kicker block">Latência Média</span>
-                  <strong className="text-xl font-semibold nx-kpi">{metrics.avgLatencyMs} ms</strong>
+                  <strong className="font-semibold nx-kpi">{metrics.avgLatencyMs} ms</strong>
                 </div>
                 <div className="p-4">
                   <span className="nx-kicker block">Backups Portáveis</span>
-                  <strong className="text-xl font-semibold nx-kpi">{backups.length}</strong>
+                  <strong className="font-semibold nx-kpi">{backups.length}</strong>
                 </div>
               </div>
 
@@ -483,17 +491,16 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
                         loading={busyId === `build:${p.id}`}
                         onClick={async () => {
                           setBusyId(`build:${p.id}`);
-                          setNotice(null);
-                          try {
+                                                try {
                             const res = await window.nexus.buildHostedProject(p.id);
-                            setNotice({
+                            toast({
                               tone: res.success ? 'success' : 'error',
                               text: res.success
                                 ? `Build de "${p.name}" concluído em ${res.durationMs} ms.`
                                 : res.error ?? `Falha ao compilar "${p.name}".`,
                             });
                           } catch (err) {
-                            setNotice({
+                            toast({
                               tone: 'error',
                               text: err instanceof Error ? err.message : 'Falha no build do projeto.',
                             });
@@ -513,9 +520,9 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
                         try {
                           await window.nexus.createBackup(p.projectPath, p.name);
                           await refreshAux();
-                          setNotice({ tone: 'success', text: `Backup .tar.gz criado para "${p.name}".` });
+                          toast({ tone: 'success', text: `Backup .tar.gz criado para "${p.name}".` });
                         } catch (err) {
-                          setNotice({
+                          toast({
                             tone: 'error',
                             text: err instanceof Error ? err.message : 'Erro ao criar backup.',
                           });
@@ -551,7 +558,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
                             await window.nexus.removeHostedProject(p.id);
                             if (selected?.id === p.id) setSelected(null);
                             await onRefresh();
-                            setNotice({ tone: 'info', text: `Projeto "${p.name}" removido do catálogo.` });
+                            toast({ tone: 'info', text: `Projeto "${p.name}" removido do catálogo.` });
                           },
                         })
                       }
@@ -565,7 +572,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
           </section>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-env-editor-title">
+            <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-env-editor-title">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="nx-env-editor-title" className="text-sm font-semibold">
                   Editor .env {selected ? `— ${selected.name}` : ''}
@@ -672,7 +679,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
               )}
             </section>
 
-            <section className="nx-terminal p-5 space-y-2" aria-labelledby="nx-host-console-title">
+            <section className="nx-terminal p-4 space-y-2" aria-labelledby="nx-host-console-title">
               <div className="flex items-center justify-between">
                 <h2 id="nx-host-console-title" className="text-sm font-semibold font-sans">
                   Consola de Eventos do Host
@@ -697,7 +704,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
           </div>
 
           {backups.length > 0 && (
-            <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-backups-title">
+            <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-backups-title">
               <div className="flex items-center justify-between">
                 <h2 id="nx-backups-title" className="text-sm font-semibold">
                   Backups Portáveis (.tar.gz)
@@ -720,7 +727,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
                         {(b.sizeBytes / 1024).toFixed(1)} KB
                       </span>
                       <span className="text-[color:var(--nx-text-muted)]">
-                        {new Date(b.createdAt).toLocaleString()}
+                        {formatDateTime(b.createdAt)}
                       </span>
                       <Button
                         size="sm"
@@ -734,7 +741,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
                             run: async () => {
                               await window.nexus.deleteBackup(b.id);
                               await refreshAux();
-                              setNotice({ tone: 'info', text: `Backup ${b.fileName} eliminado.` });
+                              toast({ tone: 'info', text: `Backup ${b.fileName} eliminado.` });
                             },
                           })
                         }
@@ -819,10 +826,9 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
                         loading={binaryBusy === tool.id}
                         onClick={async () => {
                           setBinaryBusy(tool.id as 'cloudflared' | 'pocketbase');
-                          setNotice(null);
-                          try {
+                                                try {
                             const res = await window.nexus.hostBinaryInstall(tool.id as 'cloudflared' | 'pocketbase');
-                            setNotice({
+                            toast({
                               tone: res.ok ? 'success' : 'error',
                               text: res.ok
                                 ? `${tool.name} instalado em ${res.binaryPath}`
@@ -865,7 +871,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
                       setBinaryBusy('cloudflared');
                       try {
                         const res = await window.nexus.hostBinaryInstall('cloudflared');
-                        setNotice({
+                        toast({
                           tone: res.ok ? 'success' : 'error',
                           text: res.ok ? `cloudflared pronto em ${res.binaryPath}` : (res.error ?? 'Erro ao instalar'),
                         });
@@ -948,7 +954,7 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
                     setBinaryBusy('pocketbase');
                     try {
                       const res = await window.nexus.hostBinaryInstall('pocketbase');
-                      setNotice({
+                      toast({
                         tone: res.ok ? 'success' : 'error',
                         text: res.ok ? `PocketBase pronto em ${res.binaryPath}` : (res.error ?? 'Erro ao instalar'),
                       });
@@ -1066,3 +1072,5 @@ export const CloudHostView: React.FC<Props> = ({ projects, onRefresh, logs }) =>
     </div>
   );
 };
+
+export const CloudHostView = React.memo(CloudHostViewInner);

@@ -1,5 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
+import { useModalFocus } from '../../hooks/useModalFocus.js';
+import { getModalRoot } from '../../lib/portal.js';
 import { Button } from './Button.js';
 
 interface ConfirmDialogProps {
@@ -25,42 +28,13 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 }) => {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (open) {
-      previousFocusRef.current = document.activeElement as HTMLElement | null;
-      cancelRef.current?.focus();
-    } else if (previousFocusRef.current) {
-      previousFocusRef.current.focus();
-      previousFocusRef.current = null;
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCancel();
-      } else if (e.key === 'Tab') {
-        const focusables = [cancelRef.current, confirmRef.current].filter(Boolean) as HTMLButtonElement[];
-        if (focusables.length < 2) return;
-        const idx = focusables.indexOf(document.activeElement as HTMLButtonElement);
-        e.preventDefault();
-        const nextIdx = e.shiftKey
-          ? (idx - 1 + focusables.length) % focusables.length
-          : (idx + 1) % focusables.length;
-        focusables[nextIdx]?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onCancel]);
+  useModalFocus(panelRef, open, { initialFocusRef: cancelRef, onEscape: onCancel });
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4"
       role="alertdialog"
@@ -70,6 +44,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       onClick={onCancel}
     >
       <div
+        ref={panelRef}
         className="w-full max-w-md p-5 space-y-4 nx-overlay"
         onClick={(e) => e.stopPropagation()}
       >
@@ -97,6 +72,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    getModalRoot()
   );
 };

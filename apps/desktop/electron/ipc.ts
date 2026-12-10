@@ -109,6 +109,7 @@ export interface KernelContext {
   tunnelManager: CloudflareTunnelManager;
   pocketbaseManager: PocketBaseManager;
   applyPowerSettings: (antiSleep: boolean) => void;
+  applyWindowTheme: () => void;
   getWindow: () => BrowserWindow | null;
   defaultProjectsRoot: string;
   userDataDir?: string;
@@ -181,6 +182,7 @@ export function registerIpcHandlers(ctx: KernelContext): void {
   ipcMain.handle('core:save-settings', (_e, next: Partial<AppSettings>) => {
     const saved = ctx.db.saveSettings(next ?? {});
     ctx.applyPowerSettings(saved.antiSleep);
+    if (next?.theme !== undefined) ctx.applyWindowTheme();
     if (next?.customWorkspaceRoot !== undefined) {
       const root = getEffectiveWorkspaceRoot();
       ctx.reStudio.setProjectsRootDir(root);

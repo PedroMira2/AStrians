@@ -29,6 +29,39 @@ function contrastRatio(fgHex: string, bgHex: string): number {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
+
+function parseAlphaColor(value: string): { hex: string; alpha: number } | null {
+  const match = value.match(/rgba?\(([^)]+)\)/);
+  if (!match?.[1]) return null;
+  const parts = match[1].split(',').map((part) => part.trim());
+  const [r, g, b, a] = parts;
+  if (r === undefined || g === undefined || b === undefined) return null;
+  const hex =
+    '#' +
+    [r, g, b].map((channel) => Number(channel).toString(16).padStart(2, '0')).join('');
+  return { hex, alpha: a === undefined ? 1 : Number(a) };
+}
+
+function blendOver(foreground: string, alpha: number, background: string): string {
+  const fg = foreground.replace('#', '');
+  const bg = background.replace('#', '');
+  const channel = (offset: number) =>
+    Math.round(
+      Number.parseInt(fg.slice(offset, offset + 2), 16) * alpha +
+        Number.parseInt(bg.slice(offset, offset + 2), 16) * (1 - alpha)
+    )
+      .toString(16)
+      .padStart(2, '0');
+  return `#${channel(0)}${channel(2)}${channel(4)}`;
+}
+
+function softSurface(tokens: Record<string, string>, softToken: string, baseToken: string): string {
+  const parsed = parseAlphaColor(tokens[softToken] ?? '');
+  const base = tokens[baseToken] ?? '#ffffff';
+  if (!parsed) return tokens[softToken] ?? base;
+  return blendOver(parsed.hex, parsed.alpha, base);
+}
+
 function collectTsxFiles(dir: string): string[] {
   const results: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -80,6 +113,22 @@ describe('UI Design System & WCAG 2.2 AA Invariants', () => {
     for (const [fg, bg] of darkPairs) {
       expect(contrastRatio(dark[fg]!, dark[bg]!)).toBeGreaterThanOrEqual(4.5);
     }
+
+    const softPairs: Array<[string, string]> = [
+      ['--nx-success', '--nx-success-soft'],
+      ['--nx-warning', '--nx-warning-soft'],
+      ['--nx-danger', '--nx-danger-soft'],
+      ['--nx-info', '--nx-info-soft'],
+      ['--nx-accent-fg', '--nx-accent-soft'],
+    ];
+    for (const [fg, soft] of softPairs) {
+      expect(contrastRatio(light[fg]!, softSurface(light, soft, '--nx-bg-surface'))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(dark[fg]!, softSurface(dark, soft, '--nx-bg-surface'))).toBeGreaterThanOrEqual(4.5);
+    }
+
+    expect(light['--nx-bg-raised']).toBeDefined();
+    expect(dark['--nx-bg-raised']).toBeDefined();
+    expect(tokensCss).toContain('--nx-kpi-size');
   });
 
   it('requires every form control in src/ to carry explicit id or aria-label', () => {
@@ -92,6 +141,26 @@ describe('UI Design System & WCAG 2.2 AA Invariants', () => {
         expect(hasLabeling, `Missing id/aria-label on <${m[1]}> in ${path.relative(desktopSrc, file)}`).toBe(true);
       }
     }
+  });
+
+  it('ships self-hosted typography and a CSP-safe theme boot', () => {
+    const appRoot = path.resolve(desktopSrc, '..');
+    const html = fs.readFileSync(path.join(appRoot, 'index.html'), 'utf-8');
+    expect(html).toContain("font-src 'self' data:");
+    expect(html).toContain('vite-ignore src="./theme-boot.js"');
+
+    const tokens = fs.readFileSync(path.join(desktopSrc, 'styles/tokens.css'), 'utf-8');
+    expect(tokens).toContain("'Inter Variable'");
+    expect(tokens).toContain("'JetBrains Mono'");
+
+    const main = fs.readFileSync(path.join(desktopSrc, 'main.tsx'), 'utf-8');
+    expect(main).toContain('@fontsource-variable/inter');
+    expect(main).toContain('@fontsource/jetbrains-mono');
+
+    const boot = fs.readFileSync(path.join(appRoot, 'public/theme-boot.js'), 'utf-8');
+    const themeModule = fs.readFileSync(path.join(desktopSrc, 'theme/themeBoot.ts'), 'utf-8');
+    expect(boot).toContain("localStorage.getItem('nx-theme')");
+    expect(themeModule).toContain("THEME_STORAGE_KEY = 'nx-theme'");
   });
 
   it('preserves keyboard, focus, reduced-motion, and anti-generic constraints', () => {
