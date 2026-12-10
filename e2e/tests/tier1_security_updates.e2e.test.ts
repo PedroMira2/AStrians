@@ -36,6 +36,8 @@ import {
 } from '../helpers/harness.js';
 import { startMockHttpServers, type MockHttpServersHandle } from '../helpers/httpServers.js';
 
+const itLinuxOnly = it.skipIf(process.platform !== 'linux');
+
 describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
   let servers: MockHttpServersHandle;
   let fetchStub: FetchStubHandle;
@@ -77,7 +79,7 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
     }
   });
 
-  it('01. [F4] sys:software-updates parses APT and Flatpak upgradable packages from fake CLI outputs', async () => {
+  itLinuxOnly('01. [F4] sys:software-updates parses APT and Flatpak upgradable packages from fake CLI outputs', async () => {
     fakeCli.install({
       apt: { mode: 'updates' },
       flatpak: { mode: 'updates' },
@@ -249,7 +251,7 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
     expect(punyRes.risk).toBe('Alto');
   });
 
-  it('09. [F5] sys:external-av-status & sys:clamscan handle clean (exit 0) and infected (exit 1) via fake clamscan', async () => {
+  itLinuxOnly('09. [F5] sys:external-av-status & sys:clamscan handle clean (exit 0) and infected (exit 1) via fake clamscan', async () => {
     fakeCli.install({
       clamscan: { mode: 'clean' },
       ffmpeg: { mode: 'success' },
@@ -275,18 +277,20 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
   });
 
   it('10. [F5] toolkit:health, toolkit:programs, toolkit:net-diag, and toolkit:run succeed offline with temp adapter', async () => {
-    fakeCli.install({
-      apt: { mode: 'updates' },
-      flatpak: { mode: 'updates' },
-    });
+    if (process.platform === 'linux') {
+      fakeCli.install({
+        apt: { mode: 'updates' },
+        flatpak: { mode: 'updates' },
+      });
 
-    const health = await harness.invoke<ToolkitHealthReport>('toolkit:health');
-    expect(health.hostname).toBeTruthy();
-    expect(health.pendingUpdatesCount).toBe(2);
+      const health = await harness.invoke<ToolkitHealthReport>('toolkit:health');
+      expect(health.hostname).toBeTruthy();
+      expect(health.pendingUpdatesCount).toBe(2);
 
-    const programs = await harness.invoke<ToolkitProgramEntry[]>('toolkit:programs');
-    expect(Array.isArray(programs)).toBe(true);
-    expect(programs.some((p) => p.source === 'Flatpak' && p.name === 'Firefox')).toBe(true);
+      const programs = await harness.invoke<ToolkitProgramEntry[]>('toolkit:programs');
+      expect(Array.isArray(programs)).toBe(true);
+      expect(programs.some((p) => p.source === 'Flatpak' && p.name === 'Firefox')).toBe(true);
+    }
 
     const dnsSpy = vi.spyOn(dns, 'lookup');
     try {
@@ -333,7 +337,7 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
     expect(Array.isArray(orphans)).toBe(true);
   });
 
-  it('12. [F4][M2] sys:software-updates returns structured SoftwareUpdatesResult { items, checkedAt, fromCache, warnings }', async () => {
+  itLinuxOnly('12. [F4][M2] sys:software-updates returns structured SoftwareUpdatesResult { items, checkedAt, fromCache, warnings }', async () => {
     fakeCli.install({
       apt: { mode: 'updates' },
       flatpak: { mode: 'updates' },
@@ -347,7 +351,7 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
     expect(res.warnings).toEqual([]);
   });
 
-  it('13. [F4][M2] sys:software-updates serves cached result within session TTL without re-invoking apt/flatpak', async () => {
+  itLinuxOnly('13. [F4][M2] sys:software-updates serves cached result within session TTL without re-invoking apt/flatpak', async () => {
     fakeCli.install({
       apt: { mode: 'updates' },
       flatpak: { mode: 'updates' },
@@ -372,7 +376,7 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
     expect(fakeCli.readInvocations('flatpak')).toHaveLength(1);
   });
 
-  it('14. [F4][M2] sys:software-updates({ forceRefresh: true }) bypasses session cache and fetches updated packages', async () => {
+  itLinuxOnly('14. [F4][M2] sys:software-updates({ forceRefresh: true }) bypasses session cache and fetches updated packages', async () => {
     fakeCli.install({
       apt: { mode: 'updates' },
       flatpak: { mode: 'updates' },
@@ -396,7 +400,7 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
     expect(fakeCli.readInvocations('apt')).toHaveLength(2);
   });
 
-  it('15. [F4][M2] sys:software-updates surfaces non-fatal warnings when apt fails while returning Flatpak updates', async () => {
+  itLinuxOnly('15. [F4][M2] sys:software-updates surfaces non-fatal warnings when apt fails while returning Flatpak updates', async () => {
     fakeCli.install({
       apt: { mode: 'fail' },
       flatpak: { mode: 'updates' },

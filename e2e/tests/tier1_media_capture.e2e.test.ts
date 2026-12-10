@@ -9,6 +9,7 @@ import type {
   MediaMergeStreamsResult,
   TaskRecord,
 } from '@nexus/contracts';
+import { MediaCaptureService } from '@nexus/media-capture';
 import { createFakeCliBin, type FakeCliHandle } from '../helpers/fakeCli.js';
 import { installSelectiveFetchStub, type FetchStubHandle } from '../helpers/fetchStub.js';
 import { requireIpcHandler, requireMediaM1 } from '../helpers/futureContracts.js';
@@ -33,7 +34,12 @@ describe('Tier 1 — Media Capture (F1: cancel, F2: progress/TaskManager, F3: ff
     fetchStub = installSelectiveFetchStub({ servers });
     cliTempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-e2e-cli-media-'));
     fakeCli = createFakeCliBin(cliTempDir);
-    harness = await createNexusHarness();
+    harness = await createNexusHarness({
+      mediaCaptureOptions: {
+        ffmpegCommand: process.execPath,
+        ffmpegPrefixArgs: [path.join(fakeCli.binDir, 'ffmpeg')],
+      },
+    });
   });
 
   afterEach(async () => {
@@ -66,14 +72,10 @@ describe('Tier 1 — Media Capture (F1: cancel, F2: progress/TaskManager, F3: ff
     // Even if version prints 0, test missing binary via custom service without ffmpeg on PATH
     const emptyBinDir = path.join(cliTempDir, 'empty-path');
     fs.mkdirSync(emptyBinDir, { recursive: true });
-    const prevPath = process.env.PATH ?? '';
-    process.env.PATH = emptyBinDir;
-    try {
-      const missing = await harness.invoke<boolean>('media:ffmpeg-status');
-      expect(missing).toBe(false);
-    } finally {
-      process.env.PATH = prevPath;
-    }
+    const missingService = new MediaCaptureService(path.join(cliTempDir, 'missing-media'), harness.db, {
+      ffmpegCommand: path.join(emptyBinDir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'),
+    });
+    expect(await missingService.isFfmpegAvailable()).toBe(false);
   });
 
   it('02. [F2] media:download-payload saves PNG/GIF with binary dimensions, metadata.json, info_post.txt, DB row, and audit log', async () => {
