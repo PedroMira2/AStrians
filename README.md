@@ -21,7 +21,7 @@ Plataforma desktop modular para **Windows e Linux** construída a partir da audi
 
 ## Requisitos de Execução (Windows e Linux)
 
-- **Node.js >= 22.12.0** (necessário para o módulo nativo `node:sqlite`).
+- **Node.js >= 22.13.0** (necessário para usar o módulo nativo `node:sqlite` sem flags experimentais).
 - **npm >= 10**.
 - `tar` no PATH (incluído nativamente no Windows 10/11 e Linux) para snapshots de backup.
 
