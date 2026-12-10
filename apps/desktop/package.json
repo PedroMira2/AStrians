@@ -10,7 +10,7 @@
   "main": "dist-electron/main.cjs",
   "scripts": {
     "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --outfile=dist-electron/main.cjs --external:electron --external:express --external:cors --external:http-proxy-middleware && esbuild electron/preload.ts --bundle --platform=node --format=cjs --outfile=dist-electron/preload.cjs --external:electron",
-    "dev": "concurrently -k \"vite\" \"npm run build:electron && wait-on tcp:5173 && electron .\"",
+    "dev": "concurrently -k \"vite\" \"npm run build:electron && wait-on tcp:5173 && node scripts/launch-electron-dev.mjs\"",
     "build": "vite build && npm run check:bundle && npm run build:electron",
     "typecheck": "tsc --noEmit",
     "dist:win": "npm run build && electron-builder --win",
@@ -50,9 +50,9 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "concurrently": "^9.1.2",
-    "electron": "35.7.5",
-    "electron-builder": "^25.1.8",
-    "esbuild": "^0.24.2",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.0",
@@ -62,7 +62,7 @@
   "build": {
     "appId": "com.astrians.nexus",
     "productName": "AStrians Nexus",
-    "electronVersion": "35.7.5",
+    "electronVersion": "45.7.0",
     "directories": {
       "output": "dist-installer"
     },

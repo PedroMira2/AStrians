@@ -405,6 +405,7 @@ export interface AppSettings {
   theme: 'system' | 'light' | 'dark';
   enabledModules: Record<string, boolean>;
   modulesActivatedV2?: boolean;
+  hasCompletedOnboarding?: boolean;
   ollamaUrl: string;
   ollamaModel: string;
   geminiModel: string;

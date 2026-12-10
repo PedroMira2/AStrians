@@ -23,13 +23,14 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     'system-guard': true,
     'toolkit-canivete': true,
     'cloud-host': true,
-    're-studio': true,
-    'voice-studio': true,
-    'radar-invest': true,
-    'media-capture': true,
-    'vocalis': true,
+    're-studio': false,
+    'voice-studio': false,
+    'radar-invest': false,
+    'media-capture': false,
+    'vocalis': false,
   },
   modulesActivatedV2: true,
+  hasCompletedOnboarding: false,
   ollamaUrl: 'http://127.0.0.1:11434',
   ollamaModel: 'llama3',
   geminiModel: 'gemini-2.5-flash',
@@ -87,13 +88,15 @@ export class NexusDatabase {
             ...DEFAULT_APP_SETTINGS.enabledModules,
           },
           modulesActivatedV2: true,
+          hasCompletedOnboarding: true,
         };
         this.saveSettings(migrated);
         return migrated;
       }
-      return {
+      const settings: AppSettings = {
         ...DEFAULT_APP_SETTINGS,
         ...parsed,
+        hasCompletedOnboarding: parsed.hasCompletedOnboarding ?? true,
         enabledModules: {
           ...DEFAULT_APP_SETTINGS.enabledModules,
           ...(parsed.enabledModules ?? {}),
@@ -103,6 +106,10 @@ export class NexusDatabase {
           ...(parsed.shields ?? {}),
         },
       };
+      if (parsed.hasCompletedOnboarding === undefined) {
+        this.saveSettings({ hasCompletedOnboarding: true });
+      }
+      return settings;
     } catch {
       return structuredClone(DEFAULT_APP_SETTINGS);
     }

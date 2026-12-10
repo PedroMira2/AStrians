@@ -91,6 +91,9 @@ export const SettingsView: React.FC<Props> = ({
   const [migrationPreview, setMigrationPreview] = useState<LegacyMigrationPreview | null>(null);
   const [migrationResult, setMigrationResult] = useState<LegacyMigrationResult | null>(null);
   const [syncPassphrase, setSyncPassphrase] = useState('');
+  const [syncProvider, setSyncProvider] = useState<'pocketbase' | 'supabase'>('supabase');
+  const [syncRemoteUrl, setSyncRemoteUrl] = useState('');
+  const [syncAuthToken, setSyncAuthToken] = useState('');
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncNotice, setSyncNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
@@ -218,6 +221,13 @@ export const SettingsView: React.FC<Props> = ({
             {vaultNotice && <Notice tone={vaultNotice.tone}>{vaultNotice.text}</Notice>}
 
             <div className="space-y-3">
+              {!vaultInfo.osEncryptionAvailable && (
+                <Notice tone="warning">
+                  O cofre não consegue guardar chaves enquanto a criptografia do sistema operacional estiver
+                  indisponível. Chaves antigas sem criptografia não são carregadas. Ative o Keychain/libsecret e
+                  reinicie o app antes de guardar novos segredos.
+                </Notice>
+              )}
               <div>
                 <label htmlFor="nx-vault-gemini" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
                   GEMINI_API_KEY (AI Gateway & RadarInvest)
@@ -670,9 +680,36 @@ export const SettingsView: React.FC<Props> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <Cloud className="w-4 h-4 text-[color:var(--nx-info)]" aria-hidden="true" />
-                <h2 id="nx-section-sync">Sincronização Portátil Cifrada & Sistema</h2>
+                <h2 id="nx-section-sync">Sincronização & Sistema</h2>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={busyAction === 'support-bundle'}
+                  onClick={async () => {
+                    setBusyAction('support-bundle');
+                    try {
+                      const result = await window.nexus.exportSupportBundle();
+                      if (result.ok) {
+                        setSyncNotice({
+                          tone: 'success',
+                          text: `Diagnóstico sem conteúdo de projetos ou segredos exportado em ${result.filePath}.`,
+                        });
+                      }
+                    } catch (err) {
+                      setSyncNotice({
+                        tone: 'error',
+                        text: err instanceof Error ? err.message : 'Falha ao exportar diagnóstico.',
+                      });
+                    } finally {
+                      setBusyAction(null);
+                    }
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Exportar diagnóstico</span>
+                </Button>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -734,6 +771,12 @@ export const SettingsView: React.FC<Props> = ({
                 )}
               </div>
             </div>
+
+            <Notice tone="info">
+              Os dados do pacote remoto também são cifrados localmente com AES-256-GCM e uma passphrase de pelo
+              menos 12 caracteres, antes do envio por HTTPS. A passphrase nunca é enviada nem guardada. O servidor
+              ainda vê o horário e o tamanho do pacote; o Cofre de Segredos não é incluído.
+            </Notice>
 
             <div>
               <label htmlFor="nx-sync-passphrase" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
@@ -804,6 +847,93 @@ export const SettingsView: React.FC<Props> = ({
                   <span>Importar Pacote</span>
                 </Button>
               </div>
+            </div>
+
+            <div className="space-y-3 border-t border-[color:var(--nx-border)] pt-3">
+              <h3 className="text-sm font-semibold">Sincronização remota cifrada</h3>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div>
+                  <label htmlFor="nx-sync-provider" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                    Provedor
+                  </label>
+                  <select
+                    id="nx-sync-provider"
+                    value={syncProvider}
+                    onChange={(e) => setSyncProvider(e.target.value as 'pocketbase' | 'supabase')}
+                    className="nx-input w-full"
+                  >
+                    <option value="supabase">Supabase</option>
+                    <option value="pocketbase">PocketBase</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="nx-sync-remote-url" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                    URL do servidor
+                  </label>
+                  <input
+                    id="nx-sync-remote-url"
+                    type="url"
+                    value={syncRemoteUrl}
+                    onChange={(e) => setSyncRemoteUrl(e.target.value)}
+                    placeholder={syncProvider === 'supabase' ? 'https://projeto.supabase.co' : 'https://sync.exemplo.com'}
+                    className="nx-input w-full font-mono text-xs"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label htmlFor="nx-sync-auth-token" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                    Token de acesso {syncProvider === 'supabase' ? '(obrigatório)' : '(opcional)'}
+                  </label>
+                  <input
+                    id="nx-sync-auth-token"
+                    type="password"
+                    value={syncAuthToken}
+                    onChange={(e) => setSyncAuthToken(e.target.value)}
+                    autoComplete="off"
+                    className="nx-input w-full font-mono text-xs"
+                  />
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                disabled={
+                  syncPassphrase.length < 12 ||
+                  !syncRemoteUrl.trim() ||
+                  (syncProvider === 'supabase' && !syncAuthToken.trim())
+                }
+                loading={busyAction === 'sync-remote'}
+                onClick={async () => {
+                  setSyncNotice(null);
+                  setBusyAction('sync-remote');
+                  try {
+                    const status = await window.nexus.syncPushRemote(
+                      syncProvider,
+                      syncRemoteUrl,
+                      syncAuthToken,
+                      syncPassphrase
+                    );
+                    setSyncStatus(status);
+                    setSyncAuthToken('');
+                    setSyncPassphrase('');
+                    setSyncNotice({
+                      tone: status.lastResult === 'ok' ? 'success' : 'error',
+                      text:
+                        status.lastResult === 'ok'
+                          ? 'Pacote cifrado enviado ao servidor; a passphrase permanece apenas neste dispositivo.'
+                          : `O servidor recusou o pacote: ${status.lastResult}.`,
+                    });
+                  } catch (err) {
+                    setSyncNotice({
+                      tone: 'error',
+                      text: err instanceof Error ? err.message : 'Falha ao enviar o pacote cifrado.',
+                    });
+                  } finally {
+                    setBusyAction(null);
+                  }
+                }}
+              >
+                <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Enviar pacote cifrado</span>
+              </Button>
             </div>
 
             <div className="space-y-3 pt-2 border-t border-[color:var(--nx-border)] text-xs">

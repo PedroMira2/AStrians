@@ -32,6 +32,9 @@ describe('@nexus/database', () => {
       const initial = db.getSettings();
       expect(initial.theme).toBe(DEFAULT_APP_SETTINGS.theme);
       expect(initial.enabledModules['system-guard']).toBe(true);
+      expect(initial.enabledModules['cloud-host']).toBe(true);
+      expect(initial.enabledModules['voice-studio']).toBe(false);
+      expect(initial.hasCompletedOnboarding).toBe(false);
 
       const updated = db.saveSettings({
         theme: 'dark',

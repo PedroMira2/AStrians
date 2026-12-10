@@ -202,7 +202,7 @@ class TestPhase1StaticAndSecurity(unittest.TestCase):
             self.assertIn(needle, settings_view)
 
         sys_view = (ROOT / "apps/desktop/src/views/SystemGuardView.tsx").read_text(encoding="utf-8")
-        for needle in ("nx-sys-panel-cleaner", "nx-quarantine-search", "nx-startup-search", "FilterPills", "guardError"):
+        for needle in ("nx-sys-panel-cleaner", "nx-quarantine-search", "nx-startup-search", "FilterPills", "bootError"):
             self.assertIn(needle, sys_view)
 
         cloud_view = (ROOT / "apps/desktop/src/views/CloudHostView.tsx").read_text(encoding="utf-8")
@@ -211,10 +211,11 @@ class TestPhase1StaticAndSecurity(unittest.TestCase):
 
         dialog = (ROOT / "apps/desktop/src/components/ui/ConfirmDialog.tsx").read_text(encoding="utf-8")
         self.assertIn('role="alertdialog"', dialog)
-        self.assertIn("previousFocusRef", dialog)
+        self.assertIn("useModalFocus", dialog)
+        self.assertIn('aria-modal="true"', dialog)
 
         notice = (ROOT / "apps/desktop/src/components/ui/Notice.tsx").read_text(encoding="utf-8")
-        self.assertIn('aria-live="polite"', notice)
+        self.assertIn("aria-live={tone === 'error' || tone === 'warning' ? 'assertive' : 'polite'}", notice)
 
         ui_files = list((ROOT / "apps/desktop/src/views").glob("*.tsx")) + list(
             (ROOT / "apps/desktop/src/components").rglob("*.tsx")

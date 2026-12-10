@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   FolderPlus,
+  FolderOpen,
   Globe,
   Hammer,
   Play,
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   Search,
   Server,
+  ShieldCheck,
   Square,
   Trash2,
   Wrench,
@@ -62,6 +64,8 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
   const [envTemplates, setEnvTemplates] = useState<Array<{ id: string; label: string; pairs: EnvPair[] }>>([]);
   const [showSecrets, setShowSecrets] = useState(false);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backupVerifyId, setBackupVerifyId] = useState<string | null>(null);
+  const [backupRestoreId, setBackupRestoreId] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<WafMetrics | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<HostStatusFilter>('all');
@@ -729,6 +733,62 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
                       <span className="text-[color:var(--nx-text-muted)]">
                         {formatDateTime(b.createdAt)}
                       </span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={backupVerifyId === b.id}
+                        aria-label={`Verificar integridade do backup ${b.fileName}`}
+                        onClick={async () => {
+                          setBackupVerifyId(b.id);
+                          try {
+                            const result = await window.nexus.verifyBackup(b.id);
+                            toast({
+                              tone: 'success',
+                              text: `Backup íntegro: ${result.entryCount} itens. Pode restaurá-lo para uma nova pasta.`,
+                            });
+                          } catch (err) {
+                            toast({
+                              tone: 'error',
+                              text: err instanceof Error ? err.message : 'Falha ao verificar o backup.',
+                            });
+                          } finally {
+                            setBackupVerifyId(null);
+                          }
+                        }}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Verificar</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={backupRestoreId === b.id}
+                        aria-label={`Restaurar backup ${b.fileName}`}
+                        onClick={async () => {
+                          setBackupRestoreId(b.id);
+                          try {
+                            const destination = await window.nexus.selectFolder(
+                              'Selecionar a pasta onde será criada uma cópia restaurada'
+                            );
+                            if (!destination) return;
+                            const result = await window.nexus.restoreBackup(b.id, destination);
+                            toast({
+                              tone: 'success',
+                              text: `Backup restaurado com ${result.entryCount} itens em ${result.restorePath}.`,
+                            });
+                          } catch (err) {
+                            toast({
+                              tone: 'error',
+                              text: err instanceof Error ? err.message : 'Falha ao restaurar o backup.',
+                            });
+                          } finally {
+                            setBackupRestoreId(null);
+                          }
+                        }}
+                      >
+                        <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Restaurar</span>
+                      </Button>
                       <Button
                         size="sm"
                         variant="ghost"

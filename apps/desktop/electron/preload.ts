@@ -42,6 +42,12 @@ const nexusApi = {
   getTasks: () => ipcRenderer.invoke('core:tasks'),
   getAuditLogs: (limit?: number) => ipcRenderer.invoke('core:audit-logs', limit),
   clearAuditLogs: () => ipcRenderer.invoke('core:clear-audit-logs'),
+  exportSupportBundle: () =>
+    ipcRenderer.invoke('core:export-support-bundle') as Promise<{
+      ok: boolean;
+      canceled?: boolean;
+      filePath?: string;
+    }>,
   getSettings: () => ipcRenderer.invoke('core:get-settings'),
   saveSettings: (next: Partial<AppSettings>) => ipcRenderer.invoke('core:save-settings', next),
 
@@ -89,6 +95,14 @@ const nexusApi = {
   readProjectEnv: (projectPath: string) => ipcRenderer.invoke('host:env-read', projectPath),
   writeProjectEnv: (projectPath: string, pairs: EnvPair[]) => ipcRenderer.invoke('host:env-write', projectPath, pairs),
   listBackups: () => ipcRenderer.invoke('host:backups-list'),
+  verifyBackup: (id: string) =>
+    ipcRenderer.invoke('host:backup-verify', id) as Promise<{ success: true; entryCount: number }>,
+  restoreBackup: (id: string, destinationParent: string) =>
+    ipcRenderer.invoke('host:backup-restore', id, destinationParent) as Promise<{
+      success: true;
+      restorePath: string;
+      entryCount: number;
+    }>,
   createBackup: (projectPath: string, projectName: string) => ipcRenderer.invoke('host:backup-create', projectPath, projectName),
   deleteBackup: (id: string) => ipcRenderer.invoke('host:backup-delete', id),
 
@@ -165,8 +179,8 @@ const nexusApi = {
     ipcRenderer.invoke('sync:export-encrypted', filePath, passphrase),
   syncImportEncrypted: (filePath: string, passphrase: string) =>
     ipcRenderer.invoke('sync:import-encrypted', filePath, passphrase),
-  syncPushRemote: (provider: 'pocketbase' | 'supabase', remoteUrl: string, authToken: string) =>
-    ipcRenderer.invoke('sync:push-remote', provider, remoteUrl, authToken),
+  syncPushRemote: (provider: 'pocketbase' | 'supabase', remoteUrl: string, authToken: string, passphrase: string) =>
+    ipcRenderer.invoke('sync:push-remote', provider, remoteUrl, authToken, passphrase),
 
   checkUpdates: () => ipcRenderer.invoke('app:check-updates') as Promise<UpdateCheckResult>,
   installUpdate: () => ipcRenderer.invoke('app:install-update') as Promise<UpdateDownloadResult>,

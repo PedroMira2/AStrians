@@ -179,9 +179,17 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
       const bus = new CoreEventBus();
       const localDb = new NexusDatabase(userDataDir);
       db = localDb;
-      if (options.preconfigureSettings) {
-        localDb.saveSettings(options.preconfigureSettings);
-      }
+      localDb.saveSettings({
+        ...options.preconfigureSettings,
+        enabledModules: {
+          're-studio': true,
+          'voice-studio': true,
+          'radar-invest': true,
+          'media-capture': true,
+          vocalis: true,
+          ...(options.preconfigureSettings?.enabledModules ?? {}),
+        },
+      });
 
       const vault = new SecretsVault(userDataDir);
       const tasks = new TaskManager(localDb, bus);

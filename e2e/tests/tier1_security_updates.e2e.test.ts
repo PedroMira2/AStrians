@@ -419,4 +419,26 @@ describe('Tier 1 — Security, Updates & Toolkit (F4, F5)', () => {
     await harness.invoke('core:save-settings', { theme: 'light' });
     expect(backgrounds.slice(before)).toContain('#f7f7f5');
   });
+
+  it('17. [F5] core:export-support-bundle excludes secrets, project paths, and audit details', async () => {
+    const supportPath = path.join(harness.tempRoot, 'support.json');
+    harness.electronMock.setSaveDialogResult({ canceled: false, filePath: supportPath });
+    harness.vault.setSecret('GEMINI_API_KEY', 'support-private-secret');
+    harness.db.addAuditLog({
+      moduleId: 'system-guard',
+      action: 'Scan',
+      severity: 'info',
+      details: 'support-private-audit-detail',
+    });
+
+    const result = await harness.invoke<{ ok: boolean; filePath?: string }>('core:export-support-bundle');
+    expect(result.ok).toBe(true);
+
+    const raw = fs.readFileSync(supportPath, 'utf8');
+    expect(raw).not.toContain('support-private-secret');
+    expect(raw).not.toContain('support-private-audit-detail');
+    expect(raw).not.toContain(harness.projectsDir);
+    expect(raw).toContain('GEMINI_API_KEY');
+    expect(raw).toContain('astrians-nexus-support-v1');
+  });
 });

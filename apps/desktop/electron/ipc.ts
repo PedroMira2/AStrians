@@ -175,6 +175,61 @@ export function registerIpcHandlers(ctx: KernelContext): void {
     ctx.db.clearAuditLogs();
     return { success: true };
   });
+  ipcMain.handle('core:export-support-bundle', async () => {
+    const options = {
+      title: 'Exportar diagnóstico do AStrians Nexus',
+      defaultPath: path.join(app.getPath('documents'), 'astrians-nexus-support.json'),
+      filters: [{ name: 'Diagnóstico JSON', extensions: ['json'] }],
+    };
+    const window = ctx.getWindow();
+    const result = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+
+    const tasks = ctx.tasks.listTasks();
+    const taskCounts = tasks.reduce<Record<string, number>>((counts, task) => {
+      counts[task.status] = (counts[task.status] ?? 0) + 1;
+      return counts;
+    }, {});
+    const bundle = {
+      format: 'astrians-nexus-support-v1',
+      generatedAt: new Date().toISOString(),
+      app: {
+        version: app.getVersion(),
+        platform: process.platform,
+        architecture: process.arch,
+        electronVersion: process.versions.electron,
+        nodeVersion: process.versions.node,
+      },
+      modules: ctx.modules.listModules().map(({ id, optional, enabled }) => ({ id, optional, enabled })),
+      taskCounts,
+      hostedProjectCount: ctx.hostEngine.listProjects().length,
+      scheduledJobs: ctx.scheduler.listJobs().map(({ id, enabled, lastRunAt, lastStatus }) => ({
+        id,
+        enabled,
+        lastRunAt,
+        lastStatus,
+      })),
+      auditSummary: ctx.db.listAuditLogs(50).map(({ moduleId, severity, createdAt }) => ({
+        moduleId,
+        severity,
+        createdAt,
+      })),
+      vault: {
+        osEncryptionAvailable: ctx.vault.isOsEncryptionAvailable(),
+        configuredKeyNames: ctx.vault.listConfiguredKeys().filter((key) => !key.startsWith('__')),
+      },
+    };
+
+    const filePath = path.resolve(result.filePath);
+    fs.writeFileSync(filePath, `${JSON.stringify(bundle, null, 2)}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+    fs.chmodSync(filePath, 0o600);
+    return { ok: true, filePath };
+  });
   const getEffectiveWorkspaceRoot = () =>
     resolveEffectiveProjectsRoot(ctx.defaultProjectsRoot, ctx.db.getSettings().customWorkspaceRoot);
 
@@ -413,6 +468,20 @@ export function registerIpcHandlers(ctx: KernelContext): void {
     return { success: true };
   });
   ipcMain.handle('host:backups-list', () => ctx.backupManager.listBackups());
+  ipcMain.handle('host:backup-verify', (_e, id: unknown) =>
+    ctx.backupManager.verifyBackup(assertNonEmptyString(id, 'id', 128))
+  );
+  ipcMain.handle('host:backup-restore', async (_e, id: unknown, destinationParent: unknown) => {
+    ctx.modules.assertPermission('cloud-host', 'fs:write');
+    const backupId = assertNonEmptyString(id, 'id', 128);
+    const destination = assertSafeFilePath(destinationParent, 'destinationParent');
+    return ctx.tasks.runTask('cloud-host', 'Restaurar backup do projeto', async (report) => {
+      report(10, 'A validar o arquivo e a pasta de destino...');
+      const result = await ctx.backupManager.restoreBackup(backupId, destination);
+      audit('cloud-host', 'Backup restaurado', path.basename(result.restorePath));
+      return result;
+    });
+  });
   ipcMain.handle('host:backup-create', async (_e, projectPath: unknown, projectName: unknown) => {
     ctx.modules.assertPermission('cloud-host', 'fs:write');
     const validPath = assertSafeFilePath(projectPath, 'projectPath');
@@ -814,15 +883,19 @@ export function registerIpcHandlers(ctx: KernelContext): void {
     audit('cloud-sync', 'Pacote cifrado importado', `${res.importedProjects} projetos, ${res.importedReports} relatórios.`);
     return res;
   });
-  ipcMain.handle('sync:push-remote', (_e, provider: unknown, remoteUrl: unknown, authToken: unknown) => {
-    const p = assertNonEmptyString(provider, 'provider', 32) as 'pocketbase' | 'supabase';
-    if (p !== 'pocketbase' && p !== 'supabase') throw new Error('Provedor de sincronização inválido.');
-    return ctx.cloudSync.pushToRemote(
-      p,
-      assertNonEmptyString(remoteUrl, 'remoteUrl', 1024),
-      typeof authToken === 'string' ? authToken : ''
-    );
-  });
+  ipcMain.handle(
+    'sync:push-remote',
+    (_e, provider: unknown, remoteUrl: unknown, authToken: unknown, passphrase: unknown) => {
+      const p = assertNonEmptyString(provider, 'provider', 32) as 'pocketbase' | 'supabase';
+      if (p !== 'pocketbase' && p !== 'supabase') throw new Error('Provedor de sincronização inválido.');
+      return ctx.cloudSync.pushToRemote(
+        p,
+        assertNonEmptyString(remoteUrl, 'remoteUrl', 1024),
+        typeof authToken === 'string' ? authToken : '',
+        assertNonEmptyString(passphrase, 'passphrase', 256)
+      );
+    }
+  );
 
   ipcMain.handle('app:check-updates', () => {
     const settings = ctx.db.getSettings();

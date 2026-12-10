@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CloudSyncService } from '@nexus/cloud-sync';
+import { CloudSyncService, type EncryptedBundleEnvelope } from '@nexus/cloud-sync';
 import { NexusDatabase } from '@nexus/database';
 
 const tempDirs: string[] = [];
@@ -69,15 +69,43 @@ describe('@nexus/cloud-sync', () => {
   it('pushes sanitized bundle to PocketBase/Supabase endpoints and records sync status', async () => {
     const dir = makeTempDir();
     const db = new NexusDatabase(dir);
-    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 }) as unknown as typeof fetch;
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     try {
       const sync = new CloudSyncService(db);
-      await expect(sync.pushToRemote('pocketbase', 'http://evil.example.com', '')).rejects.toThrow(/HTTPS/);
+      await expect(
+        sync.pushToRemote('pocketbase', 'http://evil.example.com', '', 'frase secreta forte')
+      ).rejects.toThrow(/HTTPS/);
+      await expect(
+        sync.pushToRemote('supabase', 'https://demo.supabase.co', 'pub-key', 'fraca')
+      ).rejects.toThrow(/12 caracteres/);
 
-      const status = await sync.pushToRemote('supabase', 'https://demo.supabase.co', 'pub-key');
+      db.saveSettings({ theme: 'dark' });
+      const status = await sync.pushToRemote(
+        'supabase',
+        'https://demo.supabase.co',
+        'pub-key',
+        'frase secreta forte'
+      );
       expect(status.lastResult).toBe('ok');
       expect(sync.getStatus().provider).toBe('supabase');
+
+      const request = fetchMock.mock.calls[0]?.[1];
+      expect(request?.body).toBeTypeOf('string');
+      const posted = JSON.parse(String(request?.body)) as { payload: EncryptedBundleEnvelope };
+      expect(posted.payload.format).toBe('nexus-sync-v1');
+      expect(JSON.stringify(posted.payload)).not.toContain('dark');
+
+      const remoteBundlePath = path.join(dir, 'remote-payload.json');
+      fs.writeFileSync(remoteBundlePath, JSON.stringify(posted.payload));
+      const restoredDb = new NexusDatabase(path.join(dir, 'restored'));
+      try {
+        new CloudSyncService(restoredDb).importEncryptedBundle(remoteBundlePath, 'frase secreta forte');
+        expect(restoredDb.getSettings().theme).toBe('dark');
+      } finally {
+        restoredDb.close();
+      }
     } finally {
       db.close();
     }

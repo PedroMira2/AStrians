@@ -492,6 +492,7 @@ describe('apps/desktop media-capture sidecar & IPC handlers', () => {
   it('registers media:* IPC handlers with fs:write permission, task progress, cancellation, and FFmpeg validation', async () => {
     const dir = makeTempDir();
     const db = new NexusDatabase(path.join(dir, 'db'));
+    db.saveSettings({ enabledModules: { 'media-capture': true } });
     const bus = new CoreEventBus();
     const tasks = new TaskManager(db, bus);
     const modules = new ModuleRegistry(db);
@@ -654,6 +655,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
   it('validates media:download-payload structure and normalizes cancellation errors via isMediaCanceledError', async () => {
     const dir = makeTempDir();
     const db = new NexusDatabase(path.join(dir, 'db'));
+    db.saveSettings({ enabledModules: { 'media-capture': true } });
     const bus = new CoreEventBus();
     const tasks = new TaskManager(db, bus);
     const modules = new ModuleRegistry(db);
@@ -1141,6 +1143,7 @@ fs.writeFileSync(out, Buffer.from('AUDIO_OK'));
   it('rejects non-HTTP(S) URLs and sparse arrays pre-task in media:download-payload and media:download-url', async () => {
     const dir = makeTempDir();
     const db = new NexusDatabase(path.join(dir, 'db'));
+    db.saveSettings({ enabledModules: { 'media-capture': true } });
     const bus = new CoreEventBus();
     const tasks = new TaskManager(db, bus);
     const modules = new ModuleRegistry(db);

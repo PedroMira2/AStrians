@@ -39,32 +39,50 @@ export interface UpdateDownloadResult {
 
 const DEFAULT_RELEASE_FEED = 'https://api.github.com/repos/PedroMira2/AStrians/releases/latest';
 
-function parseSemverParts(version: string): { core: [number, number, number]; betaBuild: number } {
-  const clean = version.trim().replace(/^v/i, '');
-  const [corePart = '0.0.0', prePart = ''] = clean.split(/[-+]/, 2);
-  const [maj = '0', min = '0', pat = '0'] = corePart.split('.');
-  const betaMatch = prePart.match(/(\d+)/);
+interface ParsedVersion {
+  core: [bigint, bigint, bigint];
+  prerelease: string[] | null;
+}
+
+function parseVersion(version: string): ParsedVersion | null {
+  const match = version.trim().replace(/^v/i, '').match(
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+  );
+  if (!match) return null;
+
+  const prerelease = match[4]?.split('.') ?? null;
+  if (prerelease?.some((part) => /^\d+$/.test(part) && part.length > 1 && part.startsWith('0'))) {
+    return null;
+  }
   return {
-    core: [
-      Number.parseInt(maj, 10) || 0,
-      Number.parseInt(min, 10) || 0,
-      Number.parseInt(pat, 10) || 0,
-    ],
-    betaBuild: betaMatch ? Number.parseInt(betaMatch[1]!, 10) || 0 : 0,
+    core: [BigInt(match[1]!), BigInt(match[2]!), BigInt(match[3]!)],
+    prerelease,
   };
 }
 
 /**
- * Compara duas versões SemVer/Beta (inclui sufixos `-beta.N` ou `+build.N`) e devolve
- * true se `latest` for estritamente superior a `current`.
+ * Compara versões SemVer, incluindo a precedência de versões de pré-lançamento.
  */
 export function isNewerVersion(latest: string, current: string): boolean {
-  const l = parseSemverParts(latest);
-  const c = parseSemverParts(current);
+  const l = parseVersion(latest);
+  const c = parseVersion(current);
+  if (!l || !c) return false;
   for (let i = 0; i < 3; i += 1) {
     if (l.core[i]! !== c.core[i]!) return l.core[i]! > c.core[i]!;
   }
-  return l.betaBuild > c.betaBuild;
+  if (l.prerelease === null) return c.prerelease !== null;
+  if (c.prerelease === null) return false;
+  for (let i = 0; i < Math.min(l.prerelease.length, c.prerelease.length); i += 1) {
+    const latestPart = l.prerelease[i]!;
+    const currentPart = c.prerelease[i]!;
+    if (latestPart === currentPart) continue;
+    const latestNumeric = /^\d+$/.test(latestPart);
+    const currentNumeric = /^\d+$/.test(currentPart);
+    if (latestNumeric && currentNumeric) return BigInt(latestPart) > BigInt(currentPart);
+    if (latestNumeric !== currentNumeric) return latestNumeric;
+    return latestPart > currentPart;
+  }
+  return l.prerelease.length > c.prerelease.length;
 }
 
 interface RemoteReleaseAsset {
@@ -79,15 +97,18 @@ interface RemoteReleaseAsset {
 
 function selectPlatformAsset(
   assets: RemoteReleaseAsset[] | undefined,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  runningAsAppImage: boolean
 ): { downloadUrl?: string; assetName?: string; assetSizeBytes?: number; sha256?: string } {
   if (!Array.isArray(assets) || assets.length === 0) return {};
   const match =
     platform === 'win32'
-      ? assets.find((a) => /setup.*\.exe$/i.test(a.name ?? '') || a.platform === 'win32') ??
+      ? assets.find((a) => /setup.*\.exe$/i.test(a.name ?? '')) ??
         assets.find((a) => /\.exe$/i.test(a.name ?? ''))
-      : assets.find((a) => /\.AppImage$/i.test(a.name ?? '') || a.platform === 'linux') ??
-        assets.find((a) => /\.deb$/i.test(a.name ?? ''));
+      : runningAsAppImage
+        ? assets.find((a) => /\.AppImage$/i.test(a.name ?? ''))
+        : assets.find((a) => /\.deb$/i.test(a.name ?? '')) ??
+          assets.find((a) => /\.AppImage$/i.test(a.name ?? ''));
 
   if (!match) return {};
   return {
@@ -147,13 +168,38 @@ export async function checkAppUpdates(options?: UpdateCheckOptions): Promise<Upd
         };
       }
 
-      const payload = (await response.json()) as {
+      let payload = (await response.json()) as {
         version?: string;
         tag_name?: string;
         html_url?: string;
         url?: string;
         assets?: RemoteReleaseAsset[];
       };
+
+      const releaseManifest = payload.assets?.find((asset) =>
+        /^update-manifest\.json$/i.test(asset.name ?? '')
+      );
+      if (releaseManifest && !releaseManifest.browser_download_url) {
+        throw new Error('A release não forneceu um endereço para o manifesto de atualização.');
+      }
+      if (releaseManifest?.browser_download_url) {
+        const manifestResponse = await doFetch(releaseManifest.browser_download_url, {
+          headers,
+          signal: controller.signal,
+        });
+        if (!manifestResponse.ok) {
+          throw new Error(`Falha ao obter manifesto de atualização (HTTP ${manifestResponse.status}).`);
+        }
+        const manifest = (await manifestResponse.json()) as typeof payload;
+        if (!manifest.version || !Array.isArray(manifest.assets)) {
+          throw new Error('Manifesto de atualização inválido ou incompleto.');
+        }
+        payload = {
+          ...manifest,
+          html_url: manifest.html_url ?? payload.html_url,
+          tag_name: manifest.tag_name ?? payload.tag_name,
+        };
+      }
 
       const rawLatest = String(payload.version ?? payload.tag_name ?? '').trim();
       if (!rawLatest) {
@@ -171,7 +217,7 @@ export async function checkAppUpdates(options?: UpdateCheckOptions): Promise<Upd
         : typeof payload.url === 'string'
           ? payload.url
           : undefined;
-      const asset = selectPlatformAsset(payload.assets, platform);
+      const asset = selectPlatformAsset(payload.assets, platform, Boolean(process.env.APPIMAGE));
 
       if (isNewerVersion(latestVersion, currentVersion)) {
         return {
@@ -236,6 +282,9 @@ export async function downloadAndApplyUpdate(
   if (!check.updateAvailable || !check.downloadUrl) {
     throw new Error(check.downloadUrl ? check.message : 'Nenhuma atualização descarregável disponível neste canal.');
   }
+  if (!check.sha256 || !/^[a-f0-9]{64}$/i.test(check.sha256)) {
+    throw new Error('O manifesto não forneceu um SHA-256 válido; a atualização não foi descarregada.');
+  }
 
   const safeName = path.basename(check.assetName || `astrians-nexus-update-${check.latestVersion || 'latest'}`).replace(/[^a-zA-Z0-9._-]/g, '_');
   const destDir = options.downloadDir ?? path.join(app.getPath('temp'), 'nexus-updates');
@@ -265,13 +314,11 @@ export async function downloadAndApplyUpdate(
   });
   await pipeline(nodeStream, ws);
 
-  if (check.sha256) {
-    report(92, 'A validar integridade SHA-256...');
-    const actual = await sha256File(destFile);
-    if (actual !== check.sha256.toLowerCase()) {
-      fs.rmSync(destFile, { force: true });
-      throw new Error('Checksum SHA-256 inválido: descarga rejeitada por segurança.');
-    }
+  report(92, 'A validar integridade SHA-256...');
+  const actual = await sha256File(destFile);
+  if (actual !== check.sha256.toLowerCase()) {
+    fs.rmSync(destFile, { force: true });
+    throw new Error('Checksum SHA-256 inválido: descarga rejeitada por segurança.');
   }
 
   if (options.applyUpdate === false) {
@@ -324,11 +371,15 @@ export async function downloadAndApplyUpdate(
     };
   }
 
-  if (process.platform === 'linux') fs.chmodSync(destFile, 0o755);
+  if (process.platform === 'linux' && destFile.toLowerCase().endsWith('.appimage')) {
+    fs.chmodSync(destFile, 0o755);
+  }
   return {
     ok: true,
     filePath: destFile,
     applied: false,
-    message: `Pacote de atualização guardado em ${destFile}.`,
+    message: destFile.toLowerCase().endsWith('.deb')
+      ? `Pacote .deb guardado em ${destFile}; instale-o manualmente.`
+      : `Pacote de atualização guardado em ${destFile}.`,
   };
 }

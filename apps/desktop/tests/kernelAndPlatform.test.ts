@@ -5,6 +5,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NexusDatabase } from '@nexus/database';
 
+const safeStorageControl = vi.hoisted(() => ({ available: true }));
+
 vi.mock('electron', () => ({
   app: {
     isPackaged: false,
@@ -12,7 +14,7 @@ vi.mock('electron', () => ({
     getPath: (name: string) => (name === 'exe' ? process.execPath : os.tmpdir()),
   },
   safeStorage: {
-    isEncryptionAvailable: () => true,
+    isEncryptionAvailable: () => safeStorageControl.available,
     encryptString: (s: string) => Buffer.from(`ENC:${s}`, 'utf8'),
     decryptString: (b: Buffer) => b.toString('utf8').replace(/^ENC:/, ''),
   },
@@ -37,6 +39,7 @@ function makeTempDir(): string {
 }
 
 afterEach(() => {
+  safeStorageControl.available = true;
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
   }
@@ -125,8 +128,7 @@ describe('apps/desktop kernel & platform adapters', () => {
     try {
       expect(() => registry.assertPermission('system-guard', 'fs:shred')).not.toThrow();
       expect(() => registry.assertPermission('system-guard', 'os:elevated')).toThrow(/não tem permissão/);
-      // Todos os módulos opcionais iniciam ativos por padrão na v2
-      expect(() => registry.assertPermission('voice-studio', 'sidecar:spawn')).not.toThrow();
+      expect(() => registry.assertPermission('voice-studio', 'sidecar:spawn')).toThrow(/desativado/);
 
       // Desativar módulo opcional bloqueia execução até ser reativado
       db.saveSettings({ enabledModules: { 'voice-studio': false } });
@@ -155,6 +157,63 @@ describe('apps/desktop kernel & platform adapters', () => {
     expect(qKey).toHaveLength(32);
   });
 
+  it('SecretsVault refuses plaintext fallback and preserves the quarantine key separately', () => {
+    const dir = makeTempDir();
+    safeStorageControl.available = false;
+    const vault = new SecretsVault(dir);
+
+    expect(() => vault.setSecret('GEMINI_API_KEY', 'sk-test-secret-123')).toThrow(/armazenamento seguro/i);
+    expect(vault.getSecret('GEMINI_API_KEY')).toBeNull();
+
+    const firstKey = vault.getOrCreateQuarantineKey();
+    const reloaded = new SecretsVault(dir);
+    expect(reloaded.getOrCreateQuarantineKey()).toEqual(firstKey);
+    expect(reloaded.listConfiguredKeys()).toEqual([]);
+    expect(fs.existsSync(path.join(dir, 'secrets.vault.json'))).toBe(false);
+  });
+
+  it('SecretsVault migrates legacy base64 secrets when OS encryption is available', () => {
+    const dir = makeTempDir();
+    fs.writeFileSync(
+      path.join(dir, 'secrets.vault.json'),
+      JSON.stringify({
+        encrypted: false,
+        secrets: { GEMINI_API_KEY: Buffer.from('legacy-secret').toString('base64') },
+      }),
+      'utf8'
+    );
+
+    const vault = new SecretsVault(dir);
+    const persisted = JSON.parse(fs.readFileSync(path.join(dir, 'secrets.vault.json'), 'utf8')) as {
+      encrypted: boolean;
+    };
+    expect(vault.getSecret('GEMINI_API_KEY')).toBe('legacy-secret');
+    expect(persisted.encrypted).toBe(true);
+    expect(fs.readFileSync(path.join(dir, 'secrets.vault.json'), 'utf8')).not.toContain('legacy-secret');
+  });
+
+  it('SecretsVault preserves a legacy quarantine key without loading plaintext API secrets', () => {
+    const dir = makeTempDir();
+    const legacyQuarantineKey = 'ab'.repeat(32);
+    fs.writeFileSync(
+      path.join(dir, 'secrets.vault.json'),
+      JSON.stringify({
+        encrypted: false,
+        secrets: {
+          GEMINI_API_KEY: Buffer.from('legacy-api-secret').toString('base64'),
+          __quarantine_aes_key: Buffer.from(legacyQuarantineKey).toString('base64'),
+        },
+      }),
+      'utf8'
+    );
+    safeStorageControl.available = false;
+
+    const vault = new SecretsVault(dir);
+    expect(vault.getSecret('GEMINI_API_KEY')).toBeNull();
+    expect(vault.getOrCreateQuarantineKey().toString('hex')).toBe(legacyQuarantineKey);
+    expect(vault.listConfiguredKeys()).toEqual([]);
+  });
+
   it('LinuxPlatformAdapter & WindowsPlatformAdapter produce valid OS-specific targets and block unsafe removals', async () => {
     const linux = new LinuxPlatformAdapter();
     expect(linux.getBrowserCacheTargets().length).toBeGreaterThan(0);
@@ -171,9 +230,12 @@ describe('apps/desktop kernel & platform adapters', () => {
   it('checkAppUpdates compara versões SemVer contra manifesto HTTP JSON offline', async () => {
     expect(isNewerVersion('0.2.0', '0.1.0')).toBe(true);
     expect(isNewerVersion('0.1.0-beta.5', '0.1.0-beta.4')).toBe(true);
-    expect(isNewerVersion('0.1.0-beta.1', '0.1.0-mvp')).toBe(true);
+    expect(isNewerVersion('0.1.0-mvp.1', '0.1.0-mvp')).toBe(true);
+    expect(isNewerVersion('0.1.0', '0.1.0-mvp.10')).toBe(true);
+    expect(isNewerVersion('0.1.0-beta.1', '0.1.0-mvp')).toBe(false);
     expect(isNewerVersion('0.1.0', '0.1.0')).toBe(false);
     expect(isNewerVersion('0.0.9', '0.1.0')).toBe(false);
+    expect(isNewerVersion('not-a-version', '0.1.0')).toBe(false);
 
     const payloadBytes = Buffer.from('ASTRIANS-NEXUS-UPDATE-MOCK-BINARY', 'utf8');
     const cryptoMod = await import('node:crypto');
@@ -188,6 +250,44 @@ describe('apps/desktop kernel & platform adapters', () => {
           'Content-Length': String(payloadBytes.length),
         });
         res.end(payloadBytes);
+        return;
+      }
+      if (req.url === '/manifest.json') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            version: '0.1.0-mvp.2',
+            tag_name: 'v0.1.0-beta',
+            html_url: 'https://releases.local/nexus/v0.1.0-beta',
+            assets: [
+              {
+                name:
+                  process.platform === 'win32'
+                    ? 'AStrians-Nexus-Setup-0.1.0-mvp.2.exe'
+                    : 'AStrians-Nexus-0.1.0-mvp.2-x86_64.AppImage',
+                size: payloadBytes.length,
+                sha256: payloadSha,
+                browser_download_url: `http://127.0.0.1:${addrPort}${process.platform === 'win32' ? '/download.exe' : '/download.AppImage'}`,
+              },
+            ],
+          })
+        );
+        return;
+      }
+      if (req.url === '/release/latest') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            tag_name: 'v0.1.0-beta',
+            html_url: 'https://releases.local/nexus/v0.1.0-beta',
+            assets: [
+              {
+                name: 'update-manifest.json',
+                browser_download_url: `http://127.0.0.1:${addrPort}/manifest.json`,
+              },
+            ],
+          })
+        );
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -217,6 +317,23 @@ describe('apps/desktop kernel & platform adapters', () => {
       expect(avail.updateAvailable).toBe(true);
       expect(avail.latestVersion).toBe('0.2.0-beta.10');
       expect(avail.downloadUrl).toContain(`127.0.0.1:${addrPort}`);
+
+      const releaseCheck = await checkAppUpdates({
+        feedUrl: `http://127.0.0.1:${addrPort}/release/latest`,
+        currentVersion: '0.1.0-mvp.1',
+        allowDevCheck: true,
+      });
+      expect(releaseCheck.latestVersion).toBe('0.1.0-mvp.2');
+      expect(releaseCheck.sha256).toBe(payloadSha);
+
+      const releaseDownload = await downloadAndApplyUpdate({
+        feedUrl: `http://127.0.0.1:${addrPort}/release/latest`,
+        currentVersion: '0.1.0-mvp.1',
+        allowDevCheck: true,
+        downloadDir: makeTempDir(),
+        applyUpdate: false,
+      });
+      expect(releaseDownload.ok).toBe(true);
 
       const dlDir = makeTempDir();
       const progEvents: number[] = [];

@@ -23,7 +23,7 @@ export interface EncryptedBundleEnvelope {
 /**
  * Serviço de Sincronização Multi-Dispositivo:
  * 1. Exportação/Importação cifrada portátil (AES-256-GCM + scrypt) entre Windows e Linux.
- * 2. Push/Pull opcional para PocketBase ou Supabase (nunca envia chaves/segredos do SecretsVault).
+ * 2. Push opcional para PocketBase ou Supabase (nunca envia chaves/segredos do SecretsVault).
  */
 export class CloudSyncService {
   constructor(private readonly db: NexusDatabase) {}
@@ -43,20 +43,7 @@ export class CloudSyncService {
       throw new Error('A passphrase deve ter pelo menos 6 caracteres.');
     }
 
-    const salt = crypto.randomBytes(16);
-    const key = crypto.scryptSync(passphrase, salt, 32);
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-    const plaintext = Buffer.from(JSON.stringify(this.buildBundle()), 'utf8');
-    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-
-    const envelope: EncryptedBundleEnvelope = {
-      format: 'nexus-sync-v1',
-      saltHex: salt.toString('hex'),
-      ivHex: iv.toString('hex'),
-      tagHex: cipher.getAuthTag().toString('hex'),
-      ciphertextBase64: ciphertext.toString('base64'),
-    };
+    const envelope = this.encryptPayload(this.buildBundle(), passphrase);
 
     const resolved = path.resolve(targetFilePath);
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
@@ -111,14 +98,19 @@ export class CloudSyncService {
   public async pushToRemote(
     provider: 'pocketbase' | 'supabase',
     remoteUrl: string,
-    authToken: string
+    authToken: string,
+    passphrase: string
   ): Promise<SyncStatus> {
+    if (passphrase.length < 12) {
+      throw new Error('A passphrase de sincronização remota deve ter pelo menos 12 caracteres.');
+    }
     const cleanUrl = remoteUrl.replace(/\/+$/, '');
     if (!cleanUrl.startsWith('https://') && !cleanUrl.startsWith('http://127.0.0.1')) {
       throw new Error('URL remoto deve usar HTTPS (ou 127.0.0.1 para PocketBase local).');
     }
 
     const bundle = this.buildBundle();
+    const encryptedPayload = this.encryptPayload(bundle, passphrase);
     const endpoint =
       provider === 'pocketbase'
         ? `${cleanUrl}/api/collections/nexus_sync/records`
@@ -140,7 +132,7 @@ export class CloudSyncService {
       headers,
       body: JSON.stringify({
         id: 'primary_workspace',
-        payload: bundle,
+        payload: encryptedPayload,
         updated_at: bundle.exportedAt,
       }),
       signal: AbortSignal.timeout(15_000),
@@ -154,5 +146,21 @@ export class CloudSyncService {
     };
     this.db.saveSyncStatus(status);
     return status;
+  }
+
+  private encryptPayload(payload: SyncBundlePayload, passphrase: string): EncryptedBundleEnvelope {
+    const salt = crypto.randomBytes(16);
+    const key = crypto.scryptSync(passphrase, salt, 32);
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const plaintext = Buffer.from(JSON.stringify(payload), 'utf8');
+    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+    return {
+      format: 'nexus-sync-v1',
+      saltHex: salt.toString('hex'),
+      ivHex: iv.toString('hex'),
+      tagHex: cipher.getAuthTag().toString('hex'),
+      ciphertextBase64: ciphertext.toString('base64'),
+    };
   }
 }

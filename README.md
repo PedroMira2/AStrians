@@ -15,7 +15,7 @@ Plataforma desktop modular para **Windows e Linux** construída a partir da audi
    - **Estúdio de Voz IA:** sidecar Python em `127.0.0.1` com token efémero `X-Nexus-Token`, integrado também ao workspace **Vocalis AI**.
    - **RadarInvest Global:** análise e simulador de capital/cenários com agendamento periódico.
    - **Media Capture (CAPFACE Isolado):** janela isolada com `sandbox: true` e persistência no SQLite.
-   - **Cloud Sync:** exportação/importação portátil cifrada (AES-256-GCM + `scrypt`) e sincronização opcional PocketBase/Supabase.
+   - **Cloud Sync:** exportação/importação portátil e envio remoto cifrados (AES-256-GCM + `scrypt`) para PocketBase/Supabase.
 3. **CI/CD Multiplataforma (`.github/workflows/ci-and-release.yml`)**
    - Matriz automática `ubuntu-latest` + `windows-latest` para `typecheck` (incluindo `e2e/`), Vitest unitário, integração tier-1 (`npm run test:e2e`), testes Python e geração de instaladores (`.exe`, `.AppImage`, `.deb`).
 
@@ -29,16 +29,18 @@ Plataforma desktop modular para **Windows e Linux** construída a partir da audi
 
 ```bash
 cd AStriansNexus
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run dev
 ```
 
+`npm run dev` inicia o Electron com o sandbox ativo. Em VS Code instalado via Flatpak, o launcher delega apenas o processo Electron ao host para contornar as restrições de namespaces da sandbox do editor; não usa `--no-sandbox`.
+
 `npm test` corre as suites unitárias (`packages/**/tests`, `apps/**/tests`). Os fluxos de integração tier-1 (IPC + kernel + serviços) estão em `e2e/` e correm com:
 
 ```bash
-npm run test:e2e   # 46 testes de integração (segurança, updates, RadarInvest, media capture)
+npm run test:e2e   # testes de integração (IPC, serviços, segurança, updates e módulos)
 npm run test:all   # unitários + integração
 ```
 
@@ -49,6 +51,20 @@ Para executar a auditoria estática, de esquema SQLite e de invariantes de segur
 ```bash
 python3 -m unittest scripts/verify_phase1_static.py -v
 ```
+
+## Primeira execução, módulos e dados
+
+- O fluxo inicial prioriza **Cloud & Dev Host**. Extensões especializadas começam desativadas em instalações novas e podem ser ativadas em **Definições → Módulos**; preferências de instalações existentes são preservadas.
+- Chaves de integração só são guardadas quando o armazenamento seguro do sistema operacional está disponível. O app não usa Base64 como substituto de criptografia.
+- A exportação portátil e o envio remoto cifram localmente as configurações, metadados dos projetos hospedados e até 10 relatórios (AES-256-GCM + `scrypt`). O envio exige passphrase com pelo menos 12 caracteres, nunca a transmite nem a guarda. O servidor ainda vê horário/tamanho e metadados da requisição; o Cofre de Segredos é excluído. O envio remoto é unidirecional; para importar noutro dispositivo, use a exportação/importação portátil cifrada.
+- **Exportar diagnóstico** grava apenas dados operacionais resumidos (versões, estados de módulos, contagens e metadados de auditoria), sem valores de segredos, caminhos ou detalhes de projetos.
+- Backups `.tar.gz` podem ser verificados e restaurados pelo app. A restauração valida os caminhos/links do arquivo, extrai numa área temporária privada e cria uma nova pasta no destino sem sobrescrever arquivos existentes; `node_modules`, `.git` e `dist` não fazem parte do backup.
+
+## Atualizações
+
+- Builds da branch principal recebem versões monotônicas `0.1.0-mvp.<run>`; tags `vX.Y.Z[-pre]` usam a versão da tag.
+- O atualizador lê `update-manifest.json` da release e exige SHA-256 válido antes de instalar um artefato. Uma release sem manifesto/hash válido não será aplicada.
+- O AppImage pode ser substituído automaticamente. Para instalações Linux via `.deb`, o pacote é baixado para instalação manual; Windows usa o instalador NSIS.
 
 ## Como Gerar Instaladores
 

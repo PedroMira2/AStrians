@@ -146,6 +146,10 @@ describe('@nexus/host-engines', () => {
     fs.mkdirSync(path.join(projDir, 'node_modules', 'pkg'), { recursive: true });
     fs.writeFileSync(path.join(projDir, 'index.js'), 'console.log(1);');
     fs.writeFileSync(path.join(projDir, 'node_modules', 'pkg', 'big.js'), 'x'.repeat(10000));
+    if (process.platform !== 'win32') {
+      fs.linkSync(path.join(projDir, 'index.js'), path.join(projDir, 'index-hardlink.js'));
+      fs.symlinkSync('index.js', path.join(projDir, 'index-symlink.js'));
+    }
 
     const db = new NexusDatabase(path.join(dir, 'db'));
     const bm = new BackupManager(path.join(dir, 'userdata'), db);
@@ -153,8 +157,36 @@ describe('@nexus/host-engines', () => {
       const entry = await bm.createBackup(projDir, 'proj');
       expect(fs.existsSync(entry.filePath)).toBe(true);
       expect(bm.listBackups()).toHaveLength(1);
+      const verified = await bm.verifyBackup(entry.id);
+      expect(verified.success).toBe(true);
+      expect(verified.entryCount).toBeGreaterThan(0);
+      const restoreParent = path.join(dir, 'restored-projects');
+      fs.mkdirSync(restoreParent);
+      const restored = await bm.restoreBackup(entry.id, restoreParent);
+      expect(fs.readFileSync(path.join(restored.restorePath, 'index.js'), 'utf8')).toBe('console.log(1);');
+      expect(fs.existsSync(path.join(restored.restorePath, 'node_modules'))).toBe(false);
+      if (process.platform !== 'win32') {
+        expect(fs.readFileSync(path.join(restored.restorePath, 'index-hardlink.js'), 'utf8')).toBe('console.log(1);');
+        expect(fs.readFileSync(path.join(restored.restorePath, 'index-symlink.js'), 'utf8')).toBe('console.log(1);');
+      }
       bm.deleteBackup(entry.id);
       expect(bm.listBackups()).toHaveLength(0);
+    } finally {
+      db.close();
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('rejects backup links that escape the project before restore', async () => {
+    const dir = makeTempDir();
+    const projectDir = path.join(dir, 'linked-project');
+    fs.mkdirSync(projectDir);
+    fs.symlinkSync('../../outside-project', path.join(projectDir, 'escape'));
+
+    const db = new NexusDatabase(path.join(dir, 'db'));
+    const bm = new BackupManager(path.join(dir, 'userdata'), db);
+    try {
+      const entry = await bm.createBackup(projectDir, 'linked-project');
+      await expect(bm.verifyBackup(entry.id)).rejects.toThrow(/sai da pasta do projeto/);
     } finally {
       db.close();
     }

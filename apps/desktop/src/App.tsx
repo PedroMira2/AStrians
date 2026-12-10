@@ -23,6 +23,7 @@ import {
 import type { AppSettings, AuditLogEntry, HostedProject, ModuleManifest, TaskRecord } from '@nexus/contracts';
 import type { UpdateCheckResult } from '../electron/updater.js';
 import { CommandPalette, type PaletteItem } from './components/CommandPalette.js';
+import { FirstRunSetup } from './components/FirstRunSetup.js';
 import { HealthChip } from './components/HealthChip.js';
 import { ModuleErrorBoundary } from './components/ModuleErrorBoundary.js';
 import { Notice } from './components/ui/Notice.js';
@@ -164,12 +165,13 @@ export const App: React.FC = () => {
       'system-guard': true,
       'toolkit-canivete': true,
       'cloud-host': true,
-      're-studio': true,
-      'voice-studio': true,
-      'radar-invest': true,
-      'media-capture': true,
-      'vocalis': true,
+      're-studio': false,
+      'voice-studio': false,
+      'radar-invest': false,
+      'media-capture': false,
+      'vocalis': false,
     },
+    hasCompletedOnboarding: false,
     ollamaUrl: 'http://127.0.0.1:11434',
     ollamaModel: 'llama3',
     geminiModel: 'gemini-2.5-flash',
@@ -331,6 +333,21 @@ export const App: React.FC = () => {
       commit();
     }
   }, []);
+
+  const completeOnboarding = useCallback(
+    async (destination: 'cloud' | 'dashboard') => {
+      try {
+        await handleSaveSettings({ hasCompletedOnboarding: true });
+        selectTab(destination);
+      } catch (err) {
+        toast({
+          tone: 'error',
+          text: err instanceof Error ? err.message : 'Não foi possível guardar a configuração inicial.',
+        });
+      }
+    },
+    [handleSaveSettings, selectTab, toast]
+  );
 
   const jumpSystemSubTab = useCallback(
     (sub: SystemSubTab) => {
@@ -676,14 +693,25 @@ export const App: React.FC = () => {
                         onClick={async () => {
                           setUpdateProgress({ percent: 5, message: 'A iniciar descarga...' });
                           try {
-                            await window.nexus.installUpdate();
-                          } catch {
+                            const result = await window.nexus.installUpdate();
+                            if (!result.applied) {
+                              setUpdateAlert(null);
+                              setUpdateProgress(null);
+                              toast({ tone: 'success', text: result.message });
+                            }
+                          } catch (err) {
                             setUpdateProgress(null);
+                            toast({
+                              tone: 'error',
+                              text: err instanceof Error ? err.message : 'Falha ao instalar a atualização.',
+                            });
                           }
                         }}
                         className="underline font-medium"
                       >
-                        Atualizar e Reiniciar
+                        {updateAlert.assetName?.toLowerCase().endsWith('.deb')
+                          ? 'Baixar pacote .deb'
+                          : 'Atualizar e Reiniciar'}
                       </button>
                     )}
                     <button type="button" onClick={() => setUpdateAlert(null)} className="underline font-medium">
@@ -725,6 +753,10 @@ export const App: React.FC = () => {
                 </div>
               </Notice>
             )}
+            {modulesReady && settings.hasCompletedOnboarding === false ? (
+              <FirstRunSetup onComplete={(destination) => void completeOnboarding(destination)} />
+            ) : (
+              <>
             {tab === 'dashboard' && (
               <ModuleErrorBoundary moduleName="Visão Geral">
                 <DashboardView
@@ -806,6 +838,8 @@ export const App: React.FC = () => {
                   requestedTab={settingsSubTabReq}
                 />
               </ModuleErrorBoundary>
+            )}
+              </>
             )}
           </div>
         </main>
