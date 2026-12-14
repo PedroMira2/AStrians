@@ -3,7 +3,7 @@ import fs from 'node:fs';
 const refType = process.env.GITHUB_REF_TYPE;
 const refName = process.env.GITHUB_REF_NAME ?? '';
 const runNumber = process.env.GITHUB_RUN_NUMBER ?? '';
-const version = refType === 'tag' ? refName.replace(/^v/i, '') : `0.1.0-mvp.${runNumber}`;
+const version = refType === 'tag' ? refName.replace(/^v/i, '') : `1.0.0-omega.${runNumber}`;
 
 if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(version)) {
   throw new Error(`Versão de build inválida: ${version}`);
