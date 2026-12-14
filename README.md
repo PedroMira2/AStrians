@@ -215,6 +215,6 @@ e2e/                  Testes de integração tier-1
 
 <div align="center">
 
-<sub>Construído por <a href="https://github.com/PedroMira2">Pedro Mira</a> · Windows e Linux · Tudo corre na tua máquina</sub>
+<sub>Construído por <a href="https://github.com/PedroMira2">Pedro Mira</a> · Windows e Linux · Tudo correeeeeeeeeeee na tua máquina</sub>
 
 </div>
