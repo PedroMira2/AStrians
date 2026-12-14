@@ -17,7 +17,7 @@ const PILLARS = [
   {
     Icon: Settings2,
     title: 'Estúdios Modulares',
-    desc: 'Laboratório RE, Voz IA, RadarInvest, CAPFACE e Vocalis AI podem ser ativados a qualquer momento em Definições.',
+    desc: 'Laboratório RE, Voz IA, CAPFACE e Vocalis AI podem ser ativados a qualquer momento em Definições.',
   },
   {
     Icon: ShieldCheck,

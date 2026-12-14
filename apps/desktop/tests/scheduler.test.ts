@@ -3,6 +3,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NexusDatabase } from '@nexus/database';
+
+vi.mock('electron', () => ({
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (s: string) => Buffer.from(`ENC:${s}`, 'utf8'),
+    decryptString: (b: Buffer) => b.toString('utf8').replace(/^ENC:/, ''),
+  },
+}));
+
 import { CoreScheduler } from '../electron/kernel/scheduler.js';
 import { SecretsVault } from '../electron/kernel/secretsVault.js';
 import { VoiceSidecarManager } from '../electron/sidecars/voiceSidecar.js';
@@ -30,7 +39,7 @@ describe('CoreScheduler', () => {
 
     try {
       scheduler.registerJob(
-        { id: 'job1', moduleId: 'radar-invest', name: 'Job Teste', intervalMinutes: 60, enabled: false },
+        { id: 'job1', moduleId: 'system-guard', name: 'Job Teste', intervalMinutes: 60, enabled: false },
         runner
       );
       expect(scheduler.listJobs()).toHaveLength(1);

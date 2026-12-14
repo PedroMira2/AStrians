@@ -19,9 +19,6 @@ import {
   type MediaAudioFormat,
   type MediaCaptureDownloadOptions,
   type PlatformAdapter,
-  type RadarComparisonResult,
-  type RadarReport,
-  type RadarScanOptions,
   type ReCommandName,
   type ReportsOverview,
   type SystemProcessInfo,
@@ -47,7 +44,6 @@ import {
   type EnvPair,
   type ExternalBinaryTool,
 } from '@nexus/host-engines';
-import { compareRadarReports, type RadarInvestService } from '@nexus/invest-core';
 import { MediaCaptureCanceledError, isMediaCanceledError, type MediaCaptureService } from '@nexus/media-capture';
 import type { ReStudioService } from '@nexus/re-core';
 import {
@@ -101,7 +97,6 @@ export interface KernelContext {
   backupManager: BackupManager;
   reStudio: ReStudioService;
   voiceSidecar: VoiceSidecarManager;
-  radarInvest: RadarInvestService;
   mediaCapture: MediaCaptureService;
   captureBrowser: CaptureBrowserManager;
   cloudSync: CloudSyncService;
@@ -695,32 +690,6 @@ export function registerIpcHandlers(ctx: KernelContext): void {
       });
     }
   );
-
-  // --- Fase 2: RadarInvest ---
-  ipcMain.handle('invest:list', () => ctx.radarInvest.listReports());
-  ipcMain.handle('invest:compare', (_e, baseline: RadarReport, target: RadarReport) => {
-    ctx.modules.assertPermission('radar-invest', 'ai:query');
-    return compareRadarReports(baseline, target);
-  });
-  ipcMain.handle('invest:scan', async (_e, focusTopic?: unknown, rawOptions?: unknown) => {
-    ctx.modules.assertPermission('radar-invest', 'ai:query');
-    const topic = typeof focusTopic === 'string' && focusTopic.trim() ? focusTopic.trim() : undefined;
-    const rawProvider =
-      rawOptions && typeof rawOptions === 'object' ? (rawOptions as { provider?: unknown }).provider : undefined;
-    const scanOptions: RadarScanOptions | undefined =
-      rawProvider === 'auto' || rawProvider === 'gemini' || rawProvider === 'ollama'
-        ? { provider: rawProvider }
-        : undefined;
-    return ctx.tasks.runTask('radar-invest', 'RadarInvest — Scan Global', async (report) => {
-      report(40, 'A consultar AI Gateway (Gemini / Ollama Fallback)...');
-      const res = await ctx.radarInvest.runScan(topic, scanOptions);
-      if (res.ok && res.report) {
-        audit('radar-invest', 'Novo Radar gerado', `${res.report.opportunities.length} oportunidades analisadas.`);
-        await ctx.notifier.notify('RadarInvest', `Scan concluído (${res.report.opportunities.length} oportunidades).`, 'info');
-      }
-      return res;
-    });
-  });
 
   // --- Fase 2: Scheduler & Centro Unificado de Relatórios ---
   ipcMain.handle('scheduler:list', () => ctx.scheduler.listJobs());

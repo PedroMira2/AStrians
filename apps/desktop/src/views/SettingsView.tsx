@@ -186,7 +186,7 @@ export const SettingsView: React.FC<Props> = ({
       keyName: 'GEMINI_API_KEY' as const,
       inputId: 'nx-vault-gemini',
       label: 'GEMINI_API_KEY',
-      subtitle: 'AI Gateway & RadarInvest',
+      subtitle: 'AI Gateway',
       value: geminiKey,
       setValue: setGeminiKey,
       placeholderConfigured: 'Configurada no cofre — introduza para substituir ou limpar',
@@ -479,7 +479,7 @@ export const SettingsView: React.FC<Props> = ({
             </div>
             <div>
               <label htmlFor="nx-settings-discord" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
-                URL do Webhook Discord (opcional — envio de alertas de RadarInvest & Auditoria)
+                URL do Webhook Discord (opcional — envio de alertas de Auditoria e Sistema)
               </label>
               <input
                 id="nx-settings-discord"
@@ -501,7 +501,7 @@ export const SettingsView: React.FC<Props> = ({
               <EmptyState
                 icon={<Clock className="w-5 h-5" />}
                 title="Nenhuma tarefa agendada"
-                description="Tarefas automáticas do Guardião e RadarInvest aparecerão aqui quando configuradas."
+                description="Tarefas automáticas do Guardião e Cloud Host aparecerão aqui quando configuradas."
               />
             ) : (
               <div className="divide-y divide-[color:var(--nx-border)]">

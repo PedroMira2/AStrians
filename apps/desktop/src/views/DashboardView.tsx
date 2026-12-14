@@ -550,7 +550,6 @@ export const DashboardView: React.FC<Props> = ({
             <div className="flex flex-wrap gap-2 text-xs tabular-nums">
               <Badge tone="neutral">Auditoria: {reports.summary.auditLogsCount}</Badge>
               <Badge tone="neutral">Tarefas: {reports.summary.tasksCount}</Badge>
-              <Badge tone="accent">RadarInvest: {reports.summary.investRunsCount}</Badge>
               <Badge tone="neutral">Capturas: {reports.summary.mediaCapturesCount}</Badge>
               <Badge tone="neutral">Backups: {reports.summary.backupsCount}</Badge>
               <Badge tone={reports.summary.quarantineCount > 0 ? 'warning' : 'neutral'}>

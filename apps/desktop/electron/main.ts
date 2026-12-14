@@ -11,7 +11,6 @@ import {
   MultiHostEngine,
   PocketBaseManager,
 } from '@nexus/host-engines';
-import { RadarInvestService } from '@nexus/invest-core';
 import { MediaCaptureService } from '@nexus/media-capture';
 import { ReStudioService } from '@nexus/re-core';
 import {
@@ -275,7 +274,6 @@ app.whenReady().then(() => {
   );
   const reStudio = new ReStudioService({ projectsRootDir: effectiveProjectsRoot });
   voiceSidecar = new VoiceSidecarManager(userDataDir, effectiveProjectsRoot, db, vault);
-  const radarInvest = new RadarInvestService(db, ai);
   const mediaCapture = new MediaCaptureService(path.join(app.getPath('downloads'), 'Nexus_Media_Captures'), db);
   captureBrowser = new CaptureBrowserManager(mediaCapture);
   const cloudSync = new CloudSyncService(db);
@@ -299,24 +297,6 @@ app.whenReady().then(() => {
 
   applyPowerSettings(db.getSettings().antiSleep);
   setupTray();
-
-  scheduler.registerJob(
-    {
-      id: 'daily_radar_invest',
-      moduleId: 'radar-invest',
-      name: 'RadarInvest — Atualização Periódica',
-      intervalMinutes: 1440,
-      enabled: false,
-    },
-    async () => {
-      const settings = db!.getSettings();
-      if (!settings.enabledModules['radar-invest']) return;
-      const res = await radarInvest.runScan();
-      if (res.ok && res.report) {
-        await notifier.notify('RadarInvest Agendado', `${res.report.opportunities.length} oportunidades atualizadas.`, 'info');
-      }
-    }
-  );
 
   scheduler.registerJob(
     {
@@ -415,7 +395,6 @@ app.whenReady().then(() => {
     backupManager,
     reStudio,
     voiceSidecar,
-    radarInvest,
     mediaCapture,
     captureBrowser,
     cloudSync,
