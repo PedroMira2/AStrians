@@ -1,13 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, FolderOpen, HardDrive, Monitor, ShieldCheck, Trash2 } from 'lucide-react';
 import type { InstallerRunResult, InstallerSystemInfo } from '../../electron/installerIpc.js';
+import { NexusBrandMark } from '../components/NexusBrandMark.js';
 import { Badge } from '../components/ui/Badge.js';
 import { Button } from '../components/ui/Button.js';
+import { MeterBar } from '../components/ui/MeterBar.js';
 import { Notice } from '../components/ui/Notice.js';
 
 interface Props {
   mode: 'installer' | 'uninstall';
 }
+
+const STEPS = [
+  { id: 1, label: 'Sistema' },
+  { id: 2, label: 'Destino' },
+  { id: 3, label: 'Instalação' },
+  { id: 4, label: 'Concluído' },
+] as const;
 
 export const InstallerView: React.FC<Props> = ({ mode }) => {
   const [info, setInfo] = useState<InstallerSystemInfo | null>(null);
@@ -36,27 +45,25 @@ export const InstallerView: React.FC<Props> = ({ mode }) => {
 
   if (mode === 'uninstall') {
     return (
-      <main className="min-h-screen bg-[color:var(--nx-bg-canvas)] text-[color:var(--nx-text-primary)] p-6 flex flex-col justify-between">
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[var(--nx-radius-lg)] bg-[color:var(--nx-accent)] text-[color:var(--nx-accent-contrast)] font-bold flex items-center justify-center">
-              AN
-            </div>
+      <main className="min-h-screen bg-[color:var(--nx-bg-canvas)] text-[color:var(--nx-text-primary)] p-6 flex flex-col justify-between gap-4">
+        <div className="space-y-5">
+          <div className="flex items-center gap-3.5">
+            <NexusBrandMark size={40} />
             <div>
-              <h1 className="text-lg font-semibold">Desinstalar AStrians Nexus</h1>
+              <h1 className="text-lg font-semibold nx-display">Desinstalar AStrians Nexus</h1>
               <p className="text-xs text-[color:var(--nx-text-muted)]">
                 {info ? `${info.osLabel} (${info.osDetail})` : 'A verificar sistema...'}
               </p>
             </div>
           </div>
 
-          <section className="nx-surface p-5 space-y-3">
+          <section className="nx-raised p-5 space-y-3">
             {uninstalled ? (
               <Notice tone="success">
                 Atalhos e registo do AStrians Nexus removidos. Pode fechar esta janela.
               </Notice>
             ) : (
-              <p className="text-sm text-[color:var(--nx-text-secondary)]">
+              <p className="text-sm leading-relaxed text-[color:var(--nx-text-secondary)]">
                 Pretende remover os atalhos, o registo de aplicação instalada no Windows e os ficheiros do AStrians Nexus?
               </p>
             )}
@@ -90,18 +97,15 @@ export const InstallerView: React.FC<Props> = ({ mode }) => {
   }
 
   return (
-    <main className="min-h-screen bg-[color:var(--nx-bg-canvas)] text-[color:var(--nx-text-primary)] p-6 flex flex-col justify-between gap-4">
-      <div className="space-y-4">
-        {/* Cabeçalho */}
+    <main className="min-h-screen bg-[color:var(--nx-bg-canvas)] text-[color:var(--nx-text-primary)] p-4 flex flex-col justify-between gap-2.5">
+      <div className="space-y-2.5">
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-[var(--nx-radius-lg)] bg-[color:var(--nx-accent)] text-[color:var(--nx-accent-contrast)] font-bold text-base flex items-center justify-center">
-              AN
-            </div>
+            <NexusBrandMark size={36} />
             <div>
-              <h1 className="text-base font-semibold">AStrians Nexus — Assistente de Instalação</h1>
-              <p className="text-xs text-[color:var(--nx-text-muted)]">
-                Versão {info?.appVersion ?? '0.1.0-mvp'} • Instalação Gráfica Automática
+              <h1 className="text-[15px] font-semibold nx-display">AStrians Nexus — Assistente de Instalação</h1>
+              <p className="text-[11px] text-[color:var(--nx-text-muted)] font-mono">
+                v{info?.appVersion ?? '0.1.0-mvp'} • Instalação Automática
               </p>
             </div>
           </div>
@@ -110,12 +114,38 @@ export const InstallerView: React.FC<Props> = ({ mode }) => {
           </Badge>
         </header>
 
-        {/* Corpo */}
-        <section className="nx-surface p-5 space-y-4">
+        {/* 4-Step Visual Stepper Rail */}
+        <div className="grid grid-cols-4 gap-2" aria-label="Progresso da instalação">
+          {STEPS.map((s) => {
+            const active = step === s.id;
+            const done = step > s.id;
+            return (
+              <div
+                key={s.id}
+                className="px-2.5 py-1.5 rounded-[var(--nx-radius-md)] border text-xs flex items-center gap-2"
+                style={{
+                  backgroundColor: active ? 'var(--nx-accent-soft)' : 'var(--nx-bg-surface)',
+                  borderColor: active ? 'var(--nx-accent)' : 'var(--nx-border)',
+                  color: active || done ? 'var(--nx-text-primary)' : 'var(--nx-text-muted)',
+                }}
+              >
+                <span
+                  className="font-mono text-[10px] font-semibold"
+                  style={{ color: done ? 'var(--nx-success)' : active ? 'var(--nx-accent-fg)' : 'var(--nx-text-muted)' }}
+                >
+                  0{s.id}
+                </span>
+                <span className="truncate font-medium">{s.label}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        <section className="nx-raised p-4 space-y-3">
           {step === 1 && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <Monitor className="w-4 h-4 text-[color:var(--nx-accent)]" aria-hidden="true" />
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 text-sm font-semibold nx-display">
+                <Monitor className="w-4 h-4 text-[color:var(--nx-accent-fg)]" aria-hidden="true" />
                 <h2>1. Identificação Automática & Compatibilidade</h2>
               </div>
 
@@ -123,20 +153,20 @@ export const InstallerView: React.FC<Props> = ({ mode }) => {
                 <>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="nx-subtle p-2.5">
-                      <div className="text-[color:var(--nx-text-muted)]">Sistema Operativo</div>
-                      <div className="font-medium mt-0.5">{info.osLabel}</div>
+                      <div className="nx-kicker">Sistema Operativo</div>
+                      <div className="font-medium mt-0.5 text-[13px]">{info.osLabel}</div>
                     </div>
                     <div className="nx-subtle p-2.5">
-                      <div className="text-[color:var(--nx-text-muted)]">Versão / Arquitetura</div>
-                      <div className="font-medium mt-0.5">{info.osDetail} • {info.arch}</div>
+                      <div className="nx-kicker">Arquitetura</div>
+                      <div className="font-medium font-mono mt-0.5 text-[13px]">{info.osDetail} • {info.arch}</div>
                     </div>
                     <div className="nx-subtle p-2.5">
-                      <div className="text-[color:var(--nx-text-muted)]">Memória RAM</div>
-                      <div className="font-medium mt-0.5">{info.ramGb} GB</div>
+                      <div className="nx-kicker">Memória RAM</div>
+                      <div className="font-medium font-mono mt-0.5 text-[13px]">{info.ramGb} GB</div>
                     </div>
                     <div className="nx-subtle p-2.5">
-                      <div className="text-[color:var(--nx-text-muted)]">Disco Livre</div>
-                      <div className="font-medium mt-0.5">
+                      <div className="nx-kicker">Disco Livre</div>
+                      <div className="font-medium font-mono mt-0.5 text-[13px]">
                         {info.freeDiskGb !== null ? `${info.freeDiskGb} GB` : 'Verificado'}
                       </div>
                     </div>
@@ -144,7 +174,7 @@ export const InstallerView: React.FC<Props> = ({ mode }) => {
 
                   <ul className="space-y-1 text-xs text-[color:var(--nx-text-secondary)]">
                     {info.compatibilityNotes.map((note, idx) => (
-                      <li key={idx} className="flex items-center gap-1.5">
+                      <li key={idx} className="flex items-center gap-2">
                         <ShieldCheck className="w-3.5 h-3.5 text-[color:var(--nx-success)] shrink-0" aria-hidden="true" />
                         <span>{note}</span>
                       </li>
@@ -165,8 +195,8 @@ export const InstallerView: React.FC<Props> = ({ mode }) => {
 
           {step === 2 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <HardDrive className="w-4 h-4 text-[color:var(--nx-accent)]" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-sm font-semibold nx-display">
+                <HardDrive className="w-4 h-4 text-[color:var(--nx-accent-fg)]" aria-hidden="true" />
                 <h2>2. Pasta de Destino & Atalhos</h2>
               </div>
 
@@ -233,25 +263,22 @@ export const InstallerView: React.FC<Props> = ({ mode }) => {
 
           {step === 3 && (
             <div className="space-y-4 py-4">
-              <div className="text-sm font-semibold">A instalar o AStrians Nexus...</div>
-              <div className="text-xs text-[color:var(--nx-text-secondary)]">{progress.message}</div>
-              <div className="w-full h-3 rounded-full overflow-hidden nx-subtle">
-                <div
-                  className="h-full bg-[color:var(--nx-accent)] transition-all duration-200"
-                  style={{ width: `${Math.min(100, Math.max(4, progress.percent))}%` }}
-                />
+              <div className="flex items-center justify-between">
+                <div className="text-sm font-semibold nx-display">A instalar o AStrians Nexus...</div>
+                <span className="text-xs font-mono tabular-nums text-[color:var(--nx-accent-fg)]">{progress.percent}%</span>
               </div>
-              <div className="text-xs text-right font-mono text-[color:var(--nx-text-muted)]">{progress.percent}%</div>
+              <div className="text-xs text-[color:var(--nx-text-secondary)]">{progress.message}</div>
+              <MeterBar value={Math.max(4, progress.percent)} tone="accent" label="Progresso da instalação" />
             </div>
           )}
 
           {step === 4 && (
             <div className="space-y-4 py-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--nx-success)]">
+              <div className="flex items-center gap-2.5 text-base font-semibold nx-display text-[color:var(--nx-success)]">
                 <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
                 <h2>Instalação Concluída com Sucesso!</h2>
               </div>
-              <p className="text-xs text-[color:var(--nx-text-secondary)]">
+              <p className="text-xs leading-relaxed text-[color:var(--nx-text-secondary)]">
                 {result?.message ?? 'O AStrians Nexus foi instalado neste computador.'}
               </p>
               <label htmlFor="nx-launch-now" className="flex items-center gap-2 text-xs cursor-pointer pt-1">
@@ -268,7 +295,6 @@ export const InstallerView: React.FC<Props> = ({ mode }) => {
         </section>
       </div>
 
-      {/* Rodapé */}
       <footer className="flex items-center justify-between gap-2">
         <Button
           variant="secondary"

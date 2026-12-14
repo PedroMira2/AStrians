@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Abrir AStrians Nexus (Local)
+GenericName=Visualizador Local AStrians Nexus
+Comment=Abre diretamente o AStrians Nexus local sem instalar nada
+Exec=bash -c "P=\"\\$1\"; P=\"\\${P#file://}\"; D=\"\\$(dirname \"\\$P\")\"; exec \"\\$D/scripts/open-local-app.sh\"" _ %k
+Icon=applications-system
+Terminal=false
+StartupNotify=true
+Categories=Utility;

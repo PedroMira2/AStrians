@@ -24,6 +24,13 @@ export interface ModuleManifest {
   permissions: ModulePermission[];
 }
 
+export interface SystemProcessInfo {
+  pid: number;
+  name: string;
+  cpuPercent: number;
+  memPercent: number;
+}
+
 export interface SystemStats {
   platform: NodeJS.Platform;
   arch: string;
@@ -36,6 +43,12 @@ export interface SystemStats {
   freeMemBytes: number;
   usedMemPercent: number;
   localIp: string;
+  loadAvg1m?: number;
+  netRxBytesPerSec?: number;
+  netTxBytesPerSec?: number;
+  diskFreeBytes?: number;
+  diskTotalBytes?: number;
+  topProcesses?: SystemProcessInfo[];
 }
 
 export interface CleanTarget {

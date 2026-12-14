@@ -39,10 +39,44 @@ export const NexusMapFallback: React.FC<Props> = ({ nodes, edges, colors, select
         {`Nexus Core ligado a ${Math.max(0, nodes.length - 1)} projeto(s). Vista estática usada por preferência de movimento reduzido ou ausência de WebGL.`}
       </desc>
 
+      {/* Concentric orbital astrolabe rings */}
+      <ellipse
+        cx={CENTER.x}
+        cy={CENTER.y}
+        rx={RADIUS_X * 0.52}
+        ry={RADIUS_Y * 0.52}
+        fill="none"
+        stroke={colors.border}
+        strokeWidth={0.8}
+        opacity={0.4}
+      />
+      <ellipse
+        cx={CENTER.x}
+        cy={CENTER.y}
+        rx={RADIUS_X}
+        ry={RADIUS_Y}
+        fill="none"
+        stroke={colors.accent}
+        strokeWidth={1}
+        strokeDasharray="3 4"
+        opacity={0.32}
+      />
+      <ellipse
+        cx={CENTER.x}
+        cy={CENTER.y}
+        rx={RADIUS_X * 1.24}
+        ry={RADIUS_Y * 1.24}
+        fill="none"
+        stroke={colors.border}
+        strokeWidth={0.7}
+        opacity={0.25}
+      />
+
       {edges.map((edge) => {
         const from = points.get(edge.from);
         const to = points.get(edge.to);
         if (!from || !to) return null;
+        const active = edge.to === selectedId;
         return (
           <line
             key={edge.id}
@@ -50,10 +84,10 @@ export const NexusMapFallback: React.FC<Props> = ({ nodes, edges, colors, select
             y1={from.y}
             x2={to.x}
             y2={to.y}
-            stroke={colors.border}
-            strokeWidth={1}
-            strokeDasharray="4 4"
-            opacity={0.7}
+            stroke={active ? colors.accent : colors.border}
+            strokeWidth={active ? 1.6 : 1}
+            strokeDasharray={active ? undefined : '4 4'}
+            opacity={active ? 0.9 : 0.65}
           />
         );
       })}
@@ -75,20 +109,33 @@ export const NexusMapFallback: React.FC<Props> = ({ nodes, edges, colors, select
             style={{ cursor: 'pointer' }}
             role="presentation"
           >
+            {selected && (
+              <circle
+                cx={point.x}
+                cy={point.y}
+                r={isCore ? 34 : 19}
+                fill="none"
+                stroke={colors.accent}
+                strokeWidth={1.2}
+                strokeDasharray="3 3"
+                opacity={0.8}
+              />
+            )}
             <circle
               cx={point.x}
               cy={point.y}
               r={isCore ? 26 : 12}
               fill={fill}
-              fillOpacity={selected ? 0.95 : 0.7}
+              fillOpacity={selected ? 0.95 : 0.72}
               stroke={selected ? colors.accent : colors.border}
               strokeWidth={selected ? 2 : 1}
             />
             <text
               x={point.x}
-              y={point.y + (isCore ? 44 : 26)}
+              y={point.y + (isCore ? 46 : 28)}
               textAnchor="middle"
               fontSize={11}
+              fontWeight={selected ? 600 : 500}
               fill={colors.text}
             >
               {node.label.length > 18 ? `${node.label.slice(0, 17)}…` : node.label}

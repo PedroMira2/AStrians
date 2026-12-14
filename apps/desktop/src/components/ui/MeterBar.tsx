@@ -26,8 +26,11 @@ export const MeterBar: React.FC<{
       aria-valuemin={0}
       aria-valuemax={safeMax}
       aria-valuenow={Math.round(value)}
-      className="h-1.5 w-full rounded-full overflow-hidden"
-      style={{ backgroundColor: 'var(--nx-bg-subtle)' }}
+      className="h-2 w-full rounded-full overflow-hidden"
+      style={{
+        backgroundColor: 'var(--nx-bg-subtle)',
+        boxShadow: 'var(--nx-inset-well)',
+      }}
     >
       <div
         className="h-full rounded-full transition-[width] duration-300"

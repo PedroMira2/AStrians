@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, MessageSquare, Mic, Sparkles, Square, Volume2 } from 'lucide-react';
+import { Award, GraduationCap, MessageSquare, Mic, Sparkles, Square, Volume2 } from 'lucide-react';
 import type { AIResponse, VoiceGenerationRecord } from '@nexus/contracts';
-import { Badge, Button, MeterBar, Notice, PageHeader, useToast } from '../components/ui/index.js';
+import { Badge, Button, MeterBar, PageHeader, useToast } from '../components/ui/index.js';
+import { RadialGauge } from '../components/charts/RadialGauge.js';
 import { formatDate } from '../lib/format.js';
 
 const VOCALIS_EXERCISES = [
@@ -18,6 +19,7 @@ const VOCALIS_EXERCISES = [
 ];
 
 const FILLER_REGEX = /\b(éé+|eh+|ah+|hum+|tipo|assim|né|então|basicamente|digamos|pronto)\b/gi;
+const EQ_BARS = [0.4, 0.7, 0.55, 0.9, 1, 0.85, 0.65, 0.95, 0.8, 0.6, 0.9, 0.7, 0.5, 0.75, 0.6, 0.45];
 
 interface VocalisProps {
   persistedCompletedIds?: number[];
@@ -37,7 +39,6 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
     if (persistedCompletedIds) setCompletedIds(persistedCompletedIds);
   }, [persistedCompletedIds]);
 
-  // Gravação de áudio real + nível de voz
   const [recording, setRecording] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -103,7 +104,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
       return;
     }
 
-        setRecordSeconds(0);
+    setRecordSeconds(0);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -140,11 +141,13 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
       mr.start();
       setRecording(true);
     } catch (err) {
-      toast({ tone: 'error', text:
-        err instanceof Error
-          ? `Microfone indisponível (${err.message}). Pode continuar a escrever a sua resposta abaixo.`
-          : 'Microfone indisponível neste dispositivo.'
-       });
+      toast({
+        tone: 'error',
+        text:
+          err instanceof Error
+            ? `Microfone indisponível (${err.message}). Pode continuar a escrever a sua resposta abaixo.`
+            : 'Microfone indisponível neste dispositivo.',
+      });
     }
   };
 
@@ -160,7 +163,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
   const handleTranscribeRecording = async () => {
     if (!recordedBlob || transcribing) return;
     setTranscribing(true);
-        try {
+    try {
       const buf = await recordedBlob.arrayBuffer();
       let bin = '';
       const bytes = new Uint8Array(buf);
@@ -242,7 +245,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
   const handleSynthesizeFeedbackVoice = async (text: string) => {
     if (synthBusy || voices.length === 0) return;
     setSynthBusy(true);
-        try {
+    try {
       const refVoice = voices[0]!;
       const res = await window.nexus.voiceSynthesize({
         engine: refVoice.engine,
@@ -271,7 +274,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
     e.preventDefault();
     if (!responseText.trim() || evaluating) return;
     setEvaluating(true);
-        try {
+    try {
       const res = await window.nexus.askAI({
         prompt: `Exercício: ${selected.title}\nVícios de linguagem detetados: ${fluencyMetrics.fillerCount}\nPalavras: ${fluencyMetrics.wordCount}\nResposta do utilizador:\n${responseText}`,
         systemInstruction:
@@ -292,7 +295,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
   };
 
   const downloadCertificate = () => {
-    const html = `<!doctype html><html lang="pt"><meta charset="utf-8"><title>Certificado Vocalis AI</title><body style="font-family:Georgia,serif;text-align:center;padding:4rem;background:#f7f7f5;color:#141413"><div style="border:4px double #c2410c;padding:3rem;background:#fff;max-width:720px;margin:auto"><h1>Certificado de Prática — Vocalis AI</h1><p>AStrians Nexus • Workspace de Oratória & Liderança</p><p>Exercícios avaliados nesta sessão: <strong>${completedIds.length} / ${VOCALIS_EXERCISES.length}</strong></p><p>Emitido em ${formatDate(new Date())}</p></div></body></html>`;
+    const html = `<!doctype html><html lang="pt"><meta charset="utf-8"><title>Certificado Vocalis AI</title><body style="font-family:Georgia,serif;text-align:center;padding:4rem;background:#f3f2ee;color:#111216"><div style="border:4px double #c43c0b;padding:3rem;background:#fff;max-width:720px;margin:auto"><h1>Certificado de Prática — Vocalis AI</h1><p>AStrians Nexus • Workspace de Oratória & Liderança</p><p>Exercícios avaliados nesta sessão: <strong>${completedIds.length} / ${VOCALIS_EXERCISES.length}</strong></p><p>Emitido em ${formatDate(new Date())}</p></div></body></html>`;
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -302,11 +305,15 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
     URL.revokeObjectURL(url);
   };
 
+  const scoreTone = fluencyMetrics.score >= 70 ? 'success' : fluencyMetrics.score >= 40 ? 'warning' : 'danger';
+
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6">
       <PageHeader
+        eyebrow="Oratória Executiva & Análise Acústica"
+        icon={<GraduationCap className="w-4 h-4" />}
         title="Vocalis AI — Treino de Oratória & Fluência"
-        description="Simulador interativo com gravação de voz, detetor de vícios de linguagem, avaliação pelo AI Gateway e certificado de conclusão."
+        description="Simulador interativo com gravação de voz, detetor de vícios de linguagem, avaliação pelo AI Gateway e certificado."
         actions={
           <div className="flex items-center gap-2">
             <Badge tone="neutral">
@@ -322,9 +329,21 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
         }
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-        <nav className="nx-surface p-2.5 space-y-1 max-h-[34rem] overflow-y-auto" aria-label="Cenários de treino">
-          <div className="nx-kicker px-2.5 py-1.5">Cenários de Treino</div>
+      <div className="grid grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)] gap-4 items-start">
+        <nav className="nx-surface p-3 space-y-1.5 max-h-[38rem] overflow-y-auto" aria-label="Cenários de treino">
+          <div className="px-2.5 py-1.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="nx-kicker">Cenários de Treino</span>
+              <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--nx-text-muted)' }}>
+                {completedIds.length}/{VOCALIS_EXERCISES.length}
+              </span>
+            </div>
+            <MeterBar
+              value={(completedIds.length / VOCALIS_EXERCISES.length) * 100}
+              tone="accent"
+              label="Progresso dos cenários Vocalis"
+            />
+          </div>
           {VOCALIS_EXERCISES.map((ex) => {
             const active = selectedId === ex.id;
             const done = completedIds.includes(ex.id);
@@ -337,13 +356,15 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
                   setSelectedId(ex.id);
                   setFeedback(null);
                 }}
-                className={`w-full text-left px-3 py-2 rounded-md text-xs transition-colors border-l-2 ${
-                  active
-                    ? 'bg-[color:var(--nx-accent-soft)] text-[color:var(--nx-text)] border-[color:var(--nx-accent)] font-medium'
-                    : 'border-transparent text-[color:var(--nx-text-secondary)] hover:bg-[color:var(--nx-bg-hover)] hover:text-[color:var(--nx-text)]'
+                style={{
+                  backgroundColor: active ? 'var(--nx-accent-soft)' : 'transparent',
+                  borderColor: active ? 'rgba(196, 60, 11, 0.24)' : 'transparent',
+                }}
+                className={`w-full text-left px-3 py-2.5 rounded-[var(--nx-radius-md)] border text-xs transition-colors ${
+                  active ? 'font-medium text-[color:var(--nx-text)]' : 'text-[color:var(--nx-text-secondary)] nx-hover-row'
                 }`}
               >
-                <div className="font-medium flex items-center justify-between gap-1">
+                <div className="font-medium flex items-center justify-between gap-2">
                   <span className="truncate">{ex.title}</span>
                   {done && <Badge tone="success">OK</Badge>}
                 </div>
@@ -353,9 +374,9 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
           })}
         </nav>
 
-        <form onSubmit={handleEvaluate} className="md:col-span-2 nx-surface p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm font-semibold flex items-center gap-2 text-[color:var(--nx-text)]">
+        <form onSubmit={handleEvaluate} className="nx-raised p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: 'var(--nx-border)' }}>
+            <div className="text-base font-semibold nx-display flex items-center gap-2.5 text-[color:var(--nx-text)]">
               <MessageSquare className="w-4 h-4 text-[color:var(--nx-accent-fg)] shrink-0" aria-hidden="true" />
               <span>{selected.title}</span>
             </div>
@@ -371,15 +392,35 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
           </div>
 
           {recording && (
-            <div className="space-y-1">
-              <div className="nx-kicker">Nível do Microfone</div>
+            <div className="nx-subtle p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="nx-kicker">Captação Acústica em Direto</span>
+                <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--nx-accent-fg)' }}>
+                  {recordSeconds}s • {audioLevel}%
+                </span>
+              </div>
+              <div className="flex items-end gap-1.5 h-10" aria-hidden="true">
+                {EQ_BARS.map((weight, idx) => {
+                  const h = Math.max(4, Math.round((audioLevel / 100) * 36 * weight));
+                  return (
+                    <span
+                      key={idx}
+                      className="flex-1 rounded-full transition-[height] duration-75"
+                      style={{
+                        height: `${h}px`,
+                        backgroundColor: audioLevel > 75 ? 'var(--nx-warning)' : 'var(--nx-accent-fg)',
+                      }}
+                    />
+                  );
+                })}
+              </div>
               <MeterBar value={audioLevel} tone="accent" label="Volume de entrada do microfone" />
             </div>
           )}
 
           {recordedBlobUrl && !recording && (
-            <div className="nx-subtle p-2.5 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-[color:var(--nx-text-secondary)]">Ensaio gravado ({recordSeconds}s):</span>
+            <div className="nx-subtle p-3 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-medium text-[color:var(--nx-text-secondary)]">Ensaio gravado ({recordSeconds}s):</span>
               <div className="flex flex-wrap items-center gap-2">
                 <audio controls src={recordedBlobUrl} className="h-8 max-w-full" />
                 <Button
@@ -396,7 +437,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
           )}
 
           <div>
-            <label htmlFor="nx-vocalis-response" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+            <label htmlFor="nx-vocalis-response" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
               Resposta / transcrição do discurso para avaliação
             </label>
             <textarea
@@ -409,34 +450,52 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
             />
           </div>
 
-          {/* Métricas locais de fluência & Avaliação Prática Estruturada */}
-          <div className="nx-subtle p-3 space-y-2 text-xs tabular-nums">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>
-                Palavras: <strong>{fluencyMetrics.wordCount}</strong>
-              </span>
-              <span>
-                Ritmo estimado: <strong>{fluencyMetrics.wpm} ppm</strong>
-              </span>
-              <span>
-                Vícios detetados:{' '}
-                <strong style={{ color: fluencyMetrics.fillerCount > 2 ? 'var(--nx-warning)' : 'var(--nx-success)' }}>
-                  {fluencyMetrics.fillerCount}
-                </strong>
-                {fluencyMetrics.uniqueFillers.length > 0 && ` (${fluencyMetrics.uniqueFillers.join(', ')})`}
-              </span>
-              <span>
-                Prática: <strong>{fluencyMetrics.score}/100</strong>{' '}
-                {fluencyMetrics.hasStructure ? '• Estrutura clara' : '• Adicione conectores/resultado'}
-              </span>
-            </div>
-            <MeterBar
+          {/* Fluency Telemetry Bento */}
+          <div className="nx-subtle p-4 grid grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)] gap-4 items-center text-xs tabular-nums">
+            <RadialGauge
               value={fluencyMetrics.score}
-              tone={fluencyMetrics.score >= 70 ? 'success' : fluencyMetrics.score >= 40 ? 'warning' : 'danger'}
+              size={72}
+              strokeWidth={6}
+              tone={scoreTone}
               label="Pontuação prática local do discurso"
+              centerLabel={
+                <div className="leading-none">
+                  <div className="nx-kpi text-lg font-semibold">{fluencyMetrics.score}</div>
+                  <div className="text-[9px] font-mono" style={{ color: 'var(--nx-text-muted)' }}>/100</div>
+                </div>
+              }
             />
+            <div className="space-y-2.5 min-w-0">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <span className="nx-kicker block">Palavras</span>
+                  <strong className="font-mono text-sm">{fluencyMetrics.wordCount}</strong>
+                </div>
+                <div>
+                  <span className="nx-kicker block">Ritmo</span>
+                  <strong className="font-mono text-sm">{fluencyMetrics.wpm} ppm</strong>
+                </div>
+                <div>
+                  <span className="nx-kicker block">Vícios</span>
+                  <strong
+                    className="font-mono text-sm"
+                    style={{ color: fluencyMetrics.fillerCount > 2 ? 'var(--nx-warning)' : 'var(--nx-success)' }}
+                  >
+                    {fluencyMetrics.fillerCount}
+                  </strong>
+                </div>
+              </div>
+              <MeterBar
+                value={fluencyMetrics.score}
+                tone={scoreTone}
+                label="Pontuação prática local do discurso"
+              />
+              <div className="text-[11px]" style={{ color: 'var(--nx-text-muted)' }}>
+                {fluencyMetrics.hasStructure ? 'Estrutura lógica detetada' : 'Dica: adicione conectores (porque, resultado, impacto)'}
+                {fluencyMetrics.uniqueFillers.length > 0 && ` • Detetados: ${fluencyMetrics.uniqueFillers.join(', ')}`}
+              </div>
+            </div>
           </div>
-
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-[color:var(--nx-text-muted)]">
@@ -455,7 +514,7 @@ export const VocalisView: React.FC<VocalisProps> = ({ persistedCompletedIds, onC
           </div>
 
           {feedback && (
-            <div className="nx-subtle p-4 text-sm space-y-2.5">
+            <div className="nx-ai-workbench p-4 text-sm space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge tone="accent">Motor: {feedback.providerUsed}</Badge>
                 <div className="flex flex-wrap items-center gap-2">

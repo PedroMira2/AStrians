@@ -6,7 +6,7 @@
     var root = document.documentElement;
     if (dark) root.classList.add('dark');
     root.style.colorScheme = dark ? 'dark' : 'light';
-    root.style.backgroundColor = dark ? '#0b0b0d' : '#f7f7f5';
+    root.style.backgroundColor = dark ? '#08090d' : '#f3f2ee';
   } catch (error) {
     // Theme is cosmetic: never block the boot sequence.
   }

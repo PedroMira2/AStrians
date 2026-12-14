@@ -21,12 +21,23 @@ export const Notice: React.FC<{
     <div
       role={tone === 'error' || tone === 'warning' ? 'alert' : 'status'}
       aria-live={tone === 'error' || tone === 'warning' ? 'assertive' : 'polite'}
-      style={{ backgroundColor: bg, borderColor: color, color: 'var(--nx-text-primary)' }}
-      className={`px-3.5 py-2.5 rounded-md border-l-2 text-xs flex items-start gap-2.5 ${className}`}
+      style={{
+        backgroundColor: bg,
+        borderColor: 'var(--nx-border)',
+        borderLeftColor: color,
+        color: 'var(--nx-text-primary)',
+      }}
+      className={`px-4 py-3 rounded-[var(--nx-radius-md)] border border-l-[3px] text-xs flex items-start gap-3 ${className}`}
     >
-      <Icon className="w-4 h-4 shrink-0 mt-0.5" style={{ color }} />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        {title && <div className="font-semibold">{title}</div>}
+      <div
+        className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+        style={{ backgroundColor: 'var(--nx-bg-raised)', color }}
+        aria-hidden="true"
+      >
+        <Icon className="w-3.5 h-3.5" />
+      </div>
+      <div className="min-w-0 flex-1 space-y-0.5 leading-relaxed">
+        {title && <div className="font-semibold text-[13px]">{title}</div>}
         <div style={{ color: 'var(--nx-text-secondary)' }}>{children}</div>
       </div>
     </div>

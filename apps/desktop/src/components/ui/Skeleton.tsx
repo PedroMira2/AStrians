@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div aria-hidden="true" className={`rounded nx-subtle animate-pulse ${className}`} />
+  <div aria-hidden="true" className={`rounded-[var(--nx-radius-sm)] nx-shimmer ${className}`} />
 );
 
 export const SkeletonRows: React.FC<{ rows?: number; label?: string; className?: string }> = ({
@@ -9,9 +9,9 @@ export const SkeletonRows: React.FC<{ rows?: number; label?: string; className?:
   label = 'A carregar dados',
   className = '',
 }) => (
-  <div role="status" aria-label={label} className={`space-y-2 ${className}`}>
+  <div role="status" aria-label={label} className={`space-y-2.5 ${className}`}>
     {Array.from({ length: rows }).map((_, index) => (
-      <div key={index} className="h-11 rounded-md nx-subtle animate-pulse" />
+      <div key={index} className="h-12 rounded-[var(--nx-radius-md)] nx-shimmer" />
     ))}
   </div>
 );

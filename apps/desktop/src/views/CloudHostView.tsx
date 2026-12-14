@@ -17,6 +17,7 @@ import {
   Server,
   ShieldCheck,
   Square,
+  Terminal,
   Trash2,
   Wrench,
 } from 'lucide-react';
@@ -45,6 +46,8 @@ import {
   useToast,
   type TabItem,
 } from '../components/ui/index.js';
+import { AnimatedNumber } from '../components/motion/AnimatedNumber.js';
+import { TiltSurface } from '../components/motion/TiltSurface.js';
 import { formatDateTime } from '../lib/format.js';
 
 interface Props {
@@ -55,6 +58,12 @@ interface Props {
 
 type HostStatusFilter = 'all' | 'running' | 'stopped';
 type CloudSubTab = 'projects' | 'templates' | 'tunnels' | 'db-debug';
+
+const TEMPLATE_CARDS: Array<{ id: HostTemplateId; label: string; stack: string; desc: string }> = [
+  { id: 'static-landing', label: 'Site Estático HTML', stack: 'HTML5 + CSS', desc: 'Landing page leve servida diretamente pelo proxy WAF local.' },
+  { id: 'node-express-api', label: 'API Node HTTP / JSON', stack: 'Node.js + REST', desc: 'Serviço JSON pronto para protótipos de backend e webhooks.' },
+  { id: 'vite-starter', label: 'Starter Vite + dist/', stack: 'Vite + TypeScript', desc: 'Aplicação SPA moderna com build otimizado e hot-reload.' },
+];
 
 const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
   const { toast } = useToast();
@@ -77,7 +86,6 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
     run: () => Promise<void>;
   } | null>(null);
 
-  // AStriansBase: Templates, Ambiente Dev, Túneis, PocketBase, SQLite & AI Debug
   const [devTools, setDevTools] = useState<DevToolStatus[]>([]);
   const [tplId, setTplId] = useState<HostTemplateId>('static-landing');
   const [tplName, setTplName] = useState('meu-site-nexus');
@@ -248,8 +256,10 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Alojamento Local & Edge Proxy"
+        icon={<Server className="w-4 h-4" />}
         title="Cloud & Dev Host"
-        description="Alojamento multi-site local (Express + WAF), templates de projeto, túneis Cloudflare, PocketBase, explorador SQLite, .env e backups."
+        description="Alojamento multi-site local com WAF integrado, templates de projeto, túneis Cloudflare, PocketBase embutido e gestão .env."
         actions={
           <Button variant="primary" onClick={() => void handleAddProject()}>
             <FolderPlus className="w-4 h-4" aria-hidden="true" />
@@ -257,7 +267,6 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
           </Button>
         }
       />
-
 
       <Tabs
         items={hostTabs}
@@ -268,25 +277,33 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
       />
 
       {subTab === 'projects' && (
-        <div id="nx-host-panel-projects" role="tabpanel" aria-labelledby="nx-host-tab-projects" className="space-y-6">
+        <div id="nx-host-panel-projects" role="tabpanel" aria-labelledby="nx-host-tab-projects" className="space-y-5">
           {metrics && (
-            <div className="nx-surface overflow-hidden">
+            <div className="nx-raised overflow-hidden">
               <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--nx-border)] text-sm tabular-nums">
                 <div className="p-4">
                   <span className="nx-kicker block">Requisições WAF</span>
-                  <strong className="font-semibold nx-kpi">{metrics.totalRequests}</strong>
+                  <strong className="font-semibold nx-kpi text-2xl mt-1 block">
+                    <AnimatedNumber value={metrics.totalRequests} />
+                  </strong>
                 </div>
                 <div className="p-4">
                   <span className="nx-kicker block">Taxa de Erros</span>
-                  <strong className="font-semibold nx-kpi">{metrics.errorRatePercent}%</strong>
+                  <strong className="font-semibold nx-kpi text-2xl mt-1 block">
+                    <AnimatedNumber value={metrics.errorRatePercent} decimals={1} suffix="%" />
+                  </strong>
                 </div>
                 <div className="p-4">
                   <span className="nx-kicker block">Latência Média</span>
-                  <strong className="font-semibold nx-kpi">{metrics.avgLatencyMs} ms</strong>
+                  <strong className="font-semibold nx-kpi text-2xl mt-1 block">
+                    <AnimatedNumber value={metrics.avgLatencyMs} suffix=" ms" />
+                  </strong>
                 </div>
                 <div className="p-4">
                   <span className="nx-kicker block">Backups Portáveis</span>
-                  <strong className="font-semibold nx-kpi">{backups.length}</strong>
+                  <strong className="font-semibold nx-kpi text-2xl mt-1 block">
+                    <AnimatedNumber value={backups.length} />
+                  </strong>
                 </div>
               </div>
 
@@ -294,7 +311,7 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
                 <div className="px-4 py-3 border-t border-[color:var(--nx-border)] space-y-2 text-xs tabular-nums">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="nx-kicker">Distribuição HTTP (WAF)</span>
-                    <div className="flex flex-wrap items-center gap-3 text-[color:var(--nx-text-secondary)]">
+                    <div className="flex flex-wrap items-center gap-3 text-[color:var(--nx-text-secondary)] font-mono">
                       <span>2xx: <strong style={{ color: 'var(--nx-success)' }}>{metrics.statusCounts['2xx']}</strong></span>
                       <span>3xx: <strong style={{ color: 'var(--nx-info)' }}>{metrics.statusCounts['3xx']}</strong></span>
                       <span>4xx: <strong style={{ color: 'var(--nx-warning)' }}>{metrics.statusCounts['4xx']}</strong></span>
@@ -302,7 +319,7 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
                     </div>
                   </div>
                   <div
-                    className="h-1.5 w-full rounded-full overflow-hidden flex"
+                    className="h-2 w-full rounded-full overflow-hidden flex gap-0.5"
                     style={{ backgroundColor: 'var(--nx-bg-subtle)' }}
                     aria-label="Distribuição proporcional de códigos HTTP"
                   >
@@ -367,18 +384,18 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
             >
               {healthResults.length === 0 ? (
                 <div className="text-xs text-[color:var(--nx-text-muted)]">
-                  Clique em “Verificar Saúde” ou ative o job periódica em Definições &gt; Agenda &amp; Alertas.
+                  Clique em “Verificar Saúde” ou ative o job periódico em Definições &gt; Agenda &amp; Alertas.
                 </div>
               ) : (
                 <div className="divide-y divide-[color:var(--nx-border)] text-xs tabular-nums">
                   {healthResults.map((h) => (
                     <div key={h.projectId} className="py-2 flex items-center justify-between gap-3">
                       <span className="font-medium">
-                        {h.name ?? h.projectId} (:{h.port ?? '?'})
+                        {h.name ?? h.projectId} <span className="font-mono opacity-70">(:{h.port ?? '?'})</span>
                       </span>
                       <div className="flex items-center gap-2">
                         {h.latencyMs !== undefined && (
-                          <span className="text-[color:var(--nx-text-muted)]">{h.latencyMs} ms</span>
+                          <span className="font-mono text-[color:var(--nx-text-muted)]">{h.latencyMs} ms</span>
                         )}
                         <Badge tone={h.ok ? 'success' : h.restarted ? 'warning' : 'danger'}>
                           {h.ok ? `HTTP ${h.statusCode ?? 200}` : h.restarted ? 'Reiniciado' : (h.error ?? 'Falha')}
@@ -419,9 +436,9 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
             </div>
           )}
 
-          <section className="nx-surface divide-y divide-[color:var(--nx-border)]" aria-label="Projetos alojados">
+          <section aria-label="Projetos alojados" className="space-y-3">
             {filteredProjects.length === 0 ? (
-              <div className="p-6">
+              <div className="nx-surface p-6">
                 <EmptyState
                   icon={<Server className="w-5 h-5" />}
                   title={projects.length === 0 ? 'Nenhum projeto registado' : 'Sem projetos para este filtro'}
@@ -441,144 +458,154 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
                 />
               </div>
             ) : (
-              filteredProjects.map((p) => (
-                <div key={p.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{
-                          backgroundColor:
-                            p.status === 'running'
+              filteredProjects.map((p) => {
+                const running = p.status === 'running';
+                return (
+                  <TiltSurface key={p.id} className="nx-raised p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span
+                          className={running ? 'nx-beacon w-2.5 h-2.5 rounded-full shrink-0' : 'w-2.5 h-2.5 rounded-full shrink-0'}
+                          style={{
+                            backgroundColor: running
                               ? 'var(--nx-success)'
                               : p.status === 'error'
-                              ? 'var(--nx-danger)'
-                              : 'var(--nx-text-muted)',
-                        }}
-                        aria-hidden="true"
-                      />
-                      <span className="font-semibold text-sm text-[color:var(--nx-text)]">{p.name}</span>
-                      <Badge tone={p.status === 'running' ? 'success' : p.status === 'error' ? 'danger' : 'neutral'}>
-                        {p.typeName}
-                      </Badge>
-                      <span className="text-xs font-mono text-[color:var(--nx-text-secondary)] tabular-nums">
-                        :{p.port}
-                      </span>
+                                ? 'var(--nx-danger)'
+                                : 'var(--nx-text-muted)',
+                            color: running ? 'var(--nx-success)' : 'transparent',
+                          }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-sm nx-display text-[color:var(--nx-text)]">{p.name}</span>
+                        <Badge tone={running ? 'success' : p.status === 'error' ? 'danger' : 'neutral'}>
+                          {p.typeName}
+                        </Badge>
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[11px] font-mono tabular-nums border"
+                          style={{
+                            backgroundColor: 'var(--nx-bg-subtle)',
+                            borderColor: 'var(--nx-border)',
+                            color: 'var(--nx-text-primary)',
+                          }}
+                        >
+                          :{p.port}
+                        </span>
+                      </div>
+                      <div className="text-xs font-mono text-[color:var(--nx-text-muted)] truncate max-w-2xl">
+                        {p.projectPath}
+                      </div>
                     </div>
-                    <div className="text-xs font-mono text-[color:var(--nx-text-muted)] mt-1 truncate max-w-2xl">
-                      {p.projectPath}
-                    </div>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {p.status === 'running' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {running && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void window.nexus.openExternalUrl(`http://127.0.0.1:${p.port}`)}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Abrir</span>
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        variant="secondary"
-                        onClick={() => void window.nexus.openExternalUrl(`http://127.0.0.1:${p.port}`)}
+                        variant={selected?.id === p.id ? 'primary' : 'secondary'}
+                        onClick={() => setSelected(p)}
                       >
-                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Abrir</span>
+                        .env
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant={selected?.id === p.id ? 'primary' : 'secondary'}
-                      onClick={() => setSelected(p)}
-                    >
-                      .env
-                    </Button>
-                    {p.buildRequired && p.buildCommand && (
+                      {p.buildRequired && p.buildCommand && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={busyId === `build:${p.id}`}
+                          onClick={async () => {
+                            setBusyId(`build:${p.id}`);
+                            try {
+                              const res = await window.nexus.buildHostedProject(p.id);
+                              toast({
+                                tone: res.success ? 'success' : 'error',
+                                text: res.success
+                                  ? `Build de "${p.name}" concluído em ${res.durationMs} ms.`
+                                  : res.error ?? `Falha ao compilar "${p.name}".`,
+                              });
+                            } catch (err) {
+                              toast({
+                                tone: 'error',
+                                text: err instanceof Error ? err.message : 'Falha no build do projeto.',
+                              });
+                            } finally {
+                              setBusyId(null);
+                            }
+                          }}
+                        >
+                          <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Build</span>
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="secondary"
-                        loading={busyId === `build:${p.id}`}
                         onClick={async () => {
-                          setBusyId(`build:${p.id}`);
-                                                try {
-                            const res = await window.nexus.buildHostedProject(p.id);
-                            toast({
-                              tone: res.success ? 'success' : 'error',
-                              text: res.success
-                                ? `Build de "${p.name}" concluído em ${res.durationMs} ms.`
-                                : res.error ?? `Falha ao compilar "${p.name}".`,
-                            });
+                          try {
+                            await window.nexus.createBackup(p.projectPath, p.name);
+                            await refreshAux();
+                            toast({ tone: 'success', text: `Backup .tar.gz criado para "${p.name}".` });
                           } catch (err) {
                             toast({
                               tone: 'error',
-                              text: err instanceof Error ? err.message : 'Falha no build do projeto.',
+                              text: err instanceof Error ? err.message : 'Erro ao criar backup.',
                             });
-                          } finally {
-                            setBusyId(null);
                           }
                         }}
                       >
-                        <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Build</span>
+                        <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Backup</span>
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={async () => {
-                        try {
-                          await window.nexus.createBackup(p.projectPath, p.name);
-                          await refreshAux();
-                          toast({ tone: 'success', text: `Backup .tar.gz criado para "${p.name}".` });
-                        } catch (err) {
-                          toast({
-                            tone: 'error',
-                            text: err instanceof Error ? err.message : 'Erro ao criar backup.',
-                          });
+                      <Button
+                        size="sm"
+                        variant={running ? 'danger' : 'primary'}
+                        loading={busyId === p.id}
+                        onClick={() => void handleToggleProject(p)}
+                      >
+                        {running ? (
+                          <Square className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{running ? 'Parar' : 'Iniciar'}</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remover ${p.name}`}
+                        onClick={() =>
+                          setConfirmAction({
+                            title: 'Remover projeto do Host?',
+                            description: `O projeto "${p.name}" será removido da lista de alojamento local. Os ficheiros originais no disco não serão apagados.`,
+                            confirmLabel: 'Remover projeto',
+                            run: async () => {
+                              await window.nexus.removeHostedProject(p.id);
+                              if (selected?.id === p.id) setSelected(null);
+                              await onRefresh();
+                              toast({ tone: 'info', text: `Projeto "${p.name}" removido do catálogo.` });
+                            },
+                          })
                         }
-                      }}
-                    >
-                      <Archive className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Backup</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={p.status === 'running' ? 'danger' : 'primary'}
-                      loading={busyId === p.id}
-                      onClick={() => void handleToggleProject(p)}
-                    >
-                      {p.status === 'running' ? (
-                        <Square className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                      <span>{p.status === 'running' ? 'Parar' : 'Iniciar'}</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Remover ${p.name}`}
-                      onClick={() =>
-                        setConfirmAction({
-                          title: 'Remover projeto do Host?',
-                          description: `O projeto "${p.name}" será removido da lista de alojamento local. Os ficheiros originais no disco não serão apagados.`,
-                          confirmLabel: 'Remover projeto',
-                          run: async () => {
-                            await window.nexus.removeHostedProject(p.id);
-                            if (selected?.id === p.id) setSelected(null);
-                            await onRefresh();
-                            toast({ tone: 'info', text: `Projeto "${p.name}" removido do catálogo.` });
-                          },
-                        })
-                      }
-                    >
-                      <Trash2 className="w-4 h-4 text-[color:var(--nx-danger)]" aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-              ))
+                      >
+                        <Trash2 className="w-4 h-4" style={{ color: 'var(--nx-danger)' }} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </TiltSurface>
+                );
+              })
             )}
           </section>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-env-editor-title">
+            <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-env-editor-title">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="nx-env-editor-title" className="text-sm font-semibold">
+                <h2 id="nx-env-editor-title" className="text-sm font-semibold nx-display">
                   Editor .env {selected ? `— ${selected.name}` : ''}
                 </h2>
                 {selected && (
@@ -683,15 +710,19 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
               )}
             </section>
 
-            <section className="nx-terminal p-4 space-y-2" aria-labelledby="nx-host-console-title">
-              <div className="flex items-center justify-between">
-                <h2 id="nx-host-console-title" className="text-sm font-semibold font-sans">
-                  Consola de Eventos do Host
+            <section className="nx-terminal overflow-hidden flex flex-col" aria-labelledby="nx-host-console-title">
+              <div
+                className="px-4 py-3 border-b flex items-center justify-between font-sans"
+                style={{ borderColor: 'rgba(255,255,255,0.08)' }}
+              >
+                <h2 id="nx-host-console-title" className="text-sm font-semibold flex items-center gap-2">
+                  <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--nx-accent-fg)' }} aria-hidden="true" />
+                  <span>Consola de Eventos do Host</span>
                 </h2>
-                <span className="text-[11px] font-mono opacity-60 tabular-nums">{logs.length} eventos</span>
+                <span className="text-[11px] font-mono opacity-65 tabular-nums">{logs.length} eventos</span>
               </div>
               <div
-                className="h-48 overflow-y-auto font-mono text-xs space-y-1"
+                className="p-4 h-48 overflow-y-auto font-mono text-xs space-y-1 flex-1"
                 style={{ color: 'var(--nx-terminal-text)' }}
               >
                 {logs.length === 0 ? (
@@ -699,7 +730,8 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
                 ) : (
                   logs.slice(-40).map((l, i) => (
                     <div key={i}>
-                      [{l.time}] [{l.category}] {l.message}
+                      <span className="opacity-55">[{l.time}]</span>{' '}
+                      <span style={{ color: 'var(--nx-accent-fg)' }}>[{l.category}]</span> {l.message}
                     </div>
                   ))
                 )}
@@ -708,26 +740,25 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
           </div>
 
           {backups.length > 0 && (
-            <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-backups-title">
-              <div className="flex items-center justify-between">
-                <h2 id="nx-backups-title" className="text-sm font-semibold">
-                  Backups Portáveis (.tar.gz)
-                </h2>
-                <Badge tone="neutral">{backups.length} arquivo(s)</Badge>
-              </div>
+            <Panel
+              title="Backups Portáveis (.tar.gz)"
+              titleId="nx-backups-title"
+              actions={<Badge tone="neutral">{backups.length} arquivo(s)</Badge>}
+              flush
+            >
               <div className="divide-y divide-[color:var(--nx-border)]">
                 {backups.map((b) => (
-                  <div key={b.id} className="py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div key={b.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs nx-hover-row">
                     <div className="min-w-0">
                       <div className="font-medium text-[color:var(--nx-text)]">
                         {b.projectName} — <span className="font-mono">{b.fileName}</span>
                       </div>
-                      <div className="text-[color:var(--nx-text-muted)] font-mono truncate max-w-2xl">
+                      <div className="text-[color:var(--nx-text-muted)] font-mono truncate max-w-2xl mt-0.5">
                         {b.filePath}
                       </div>
                     </div>
-                    <div className="flex items-center gap-3 tabular-nums">
-                      <span className="text-[color:var(--nx-text-secondary)]">
+                    <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                      <span className="font-mono text-[color:var(--nx-text-secondary)]">
                         {(b.sizeBytes / 1024).toFixed(1)} KB
                       </span>
                       <span className="text-[color:var(--nx-text-muted)]">
@@ -806,13 +837,13 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
                           })
                         }
                       >
-                        <Trash2 className="w-3.5 h-3.5 text-[color:var(--nx-danger)]" aria-hidden="true" />
+                        <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--nx-danger)' }} aria-hidden="true" />
                       </Button>
                     </div>
                   </div>
                 ))}
               </div>
-            </section>
+            </Panel>
           )}
         </div>
       )}
@@ -822,39 +853,65 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
           <Panel
             title="Gerador Rápido de Projetos"
             titleId="nx-tpl-title"
-            description="Cria a estrutura inicial pronta a alojar em Cloud & Dev Host."
+            description="Escolha uma arquitetura base para gerar e registar automaticamente no Cloud & Dev Host."
           >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-              <div>
-                <label htmlFor="nx-tpl-kind" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
-                  Template Base
-                </label>
-                <select
-                  id="nx-tpl-kind"
-                  value={tplId}
-                  onChange={(e) => setTplId(e.target.value as HostTemplateId)}
-                  className="nx-input"
-                >
-                  <option value="static-landing">Site Estático HTML</option>
-                  <option value="node-express-api">API Node HTTP / JSON</option>
-                  <option value="vite-starter">Starter Vite + dist/</option>
-                </select>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {TEMPLATE_CARDS.map((card) => {
+                  const active = tplId === card.id;
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => setTplId(card.id)}
+                      className="nx-raised p-4 text-left space-y-1.5 nx-control"
+                      style={{
+                        borderColor: active ? 'var(--nx-accent)' : 'var(--nx-border)',
+                        backgroundColor: active ? 'var(--nx-accent-soft)' : 'var(--nx-bg-raised)',
+                      }}
+                    >
+                      <Badge tone={active ? 'accent' : 'neutral'}>{card.stack}</Badge>
+                      <div className="text-sm font-semibold nx-display pt-1">{card.label}</div>
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--nx-text-secondary)' }}>
+                        {card.desc}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
-              <div>
-                <label htmlFor="nx-tpl-name" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
-                  Nome da Pasta do Projeto
-                </label>
-                <input
-                  id="nx-tpl-name"
-                  value={tplName}
-                  onChange={(e) => setTplName(e.target.value)}
-                  className="nx-input font-mono text-xs"
-                />
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end pt-2 border-t" style={{ borderColor: 'var(--nx-border)' }}>
+                <div>
+                  <label htmlFor="nx-tpl-kind" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                    Template Base
+                  </label>
+                  <select
+                    id="nx-tpl-kind"
+                    value={tplId}
+                    onChange={(e) => setTplId(e.target.value as HostTemplateId)}
+                    className="nx-input"
+                  >
+                    <option value="static-landing">Site Estático HTML</option>
+                    <option value="node-express-api">API Node HTTP / JSON</option>
+                    <option value="vite-starter">Starter Vite + dist/</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="nx-tpl-name" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                    Nome da Pasta do Projeto
+                  </label>
+                  <input
+                    id="nx-tpl-name"
+                    value={tplName}
+                    onChange={(e) => setTplName(e.target.value)}
+                    className="nx-input font-mono text-xs"
+                  />
+                </div>
+                <Button variant="primary" loading={tplBusy} onClick={() => void handleCreateFromTemplate()}>
+                  <FolderPlus className="w-4 h-4" aria-hidden="true" />
+                  <span>Criar na Pasta...</span>
+                </Button>
               </div>
-              <Button variant="primary" loading={tplBusy} onClick={() => void handleCreateFromTemplate()}>
-                <FolderPlus className="w-4 h-4" aria-hidden="true" />
-                <span>Criar na Pasta...</span>
-              </Button>
             </div>
           </Panel>
 
@@ -871,10 +928,10 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
           >
             <div className="divide-y divide-[color:var(--nx-border)] text-xs">
               {devTools.map((tool) => (
-                <div key={tool.id} className="px-4 py-3 flex items-center justify-between gap-4">
+                <div key={tool.id} className="px-5 py-3.5 flex items-center justify-between gap-4 nx-hover-row">
                   <div>
                     <div className="font-semibold text-sm">{tool.name}</div>
-                    <div style={{ color: 'var(--nx-text-muted)' }}>
+                    <div className="font-mono mt-0.5" style={{ color: 'var(--nx-text-muted)' }}>
                       {tool.version || tool.hint}
                     </div>
                   </div>
@@ -886,7 +943,7 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
                         loading={binaryBusy === tool.id}
                         onClick={async () => {
                           setBinaryBusy(tool.id as 'cloudflared' | 'pocketbase');
-                                                try {
+                          try {
                             const res = await window.nexus.hostBinaryInstall(tool.id as 'cloudflared' | 'pocketbase');
                             toast({
                               tone: res.ok ? 'success' : 'error',
@@ -915,7 +972,7 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
       )}
 
       {subTab === 'tunnels' && (
-        <div id="nx-host-panel-tunnels" role="tabpanel" aria-labelledby="nx-host-tab-tunnels" className="space-y-4">
+        <div id="nx-host-panel-tunnels" role="tabpanel" aria-labelledby="nx-host-tab-tunnels" className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Panel
             title="Túneis Públicos Temporários (Cloudflare Tunnel)"
             titleId="nx-tun-title"
@@ -990,6 +1047,7 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
           <Panel
             title="PocketBase Local Embutido"
             titleId="nx-pb-title"
+            description="Base de dados em tempo real e autenticação local gerida pelo núcleo."
             actions={
               pocketbase?.available ? (
                 <Button
@@ -1030,11 +1088,12 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
             }
           >
             {pocketbase && (
-              <div className="space-y-2 text-xs">
+              <div className="space-y-3 text-xs">
                 <Notice tone={pocketbase.running ? 'success' : 'info'}>{pocketbase.message}</Notice>
                 {pocketbase.url && (
                   <Button size="sm" variant="secondary" onClick={() => void window.nexus.openExternalUrl(pocketbase.url!)}>
-                    Abrir Painel PocketBase
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Abrir Painel PocketBase</span>
                   </Button>
                 )}
               </div>
@@ -1100,9 +1159,9 @@ const CloudHostViewInner: React.FC<Props> = ({ projects, onRefresh, logs }) => {
                   </thead>
                   <tbody className="divide-y divide-[color:var(--nx-border)]">
                     {tableData.rows.map((row, rIdx) => (
-                      <tr key={rIdx}>
+                      <tr key={rIdx} className="nx-hover-row">
                         {tableData.columns.map((c) => (
-                          <td key={c} className="py-1.5 pr-4 truncate max-w-[220px] text-[color:var(--nx-text-muted)]">
+                          <td key={c} className="py-2 pr-4 truncate max-w-[220px] text-[color:var(--nx-text-muted)]">
                             {String(row[c] ?? '')}
                           </td>
                         ))}

@@ -27,11 +27,11 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-const TONE_META: Record<ToastTone, { color: string; Icon: React.FC<{ className?: string; style?: React.CSSProperties }>; duration: number }> = {
-  success: { color: 'var(--nx-success)', Icon: CheckCircle2, duration: 4500 },
-  info: { color: 'var(--nx-info)', Icon: Info, duration: 4500 },
-  warning: { color: 'var(--nx-warning)', Icon: AlertTriangle, duration: 6000 },
-  error: { color: 'var(--nx-danger)', Icon: AlertCircle, duration: 8000 },
+const TONE_META: Record<ToastTone, { color: string; bg: string; Icon: React.FC<{ className?: string; style?: React.CSSProperties }>; duration: number }> = {
+  success: { color: 'var(--nx-success)', bg: 'var(--nx-success-soft)', Icon: CheckCircle2, duration: 4500 },
+  info: { color: 'var(--nx-info)', bg: 'var(--nx-info-soft)', Icon: Info, duration: 4500 },
+  warning: { color: 'var(--nx-warning)', bg: 'var(--nx-warning-soft)', Icon: AlertTriangle, duration: 6000 },
+  error: { color: 'var(--nx-danger)', bg: 'var(--nx-danger-soft)', Icon: AlertCircle, duration: 8000 },
 };
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -77,23 +77,29 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       {createPortal(
         <div
-          className="fixed bottom-4 right-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 pointer-events-none"
+          className="fixed bottom-5 right-5 z-[60] flex w-[min(25rem,calc(100vw-2rem))] flex-col gap-2.5 pointer-events-none"
           aria-live="polite"
           aria-atomic="false"
         >
           {toasts.map((item) => {
-            const { color, Icon } = TONE_META[item.tone];
+            const { color, bg, Icon } = TONE_META[item.tone];
             return (
               <div
                 key={item.id}
                 role={item.tone === 'error' ? 'alert' : 'status'}
-                className="pointer-events-auto nx-overlay px-3.5 py-2.5 flex items-start gap-2.5 text-xs"
-                style={{ borderLeft: `2px solid ${color}` }}
+                className="pointer-events-auto nx-overlay px-4 py-3 flex items-start gap-3 text-xs"
+                style={{ borderLeft: `3px solid ${color}` }}
               >
-                <Icon className="w-4 h-4 shrink-0 mt-0.5" style={{ color }} aria-hidden="true" />
-                <div className="min-w-0 flex-1 space-y-0.5">
+                <div
+                  className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+                  style={{ backgroundColor: bg, color }}
+                  aria-hidden="true"
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-0.5 leading-relaxed">
                   {item.title && (
-                    <div className="font-semibold" style={{ color: 'var(--nx-text-primary)' }}>
+                    <div className="font-semibold text-[13px]" style={{ color: 'var(--nx-text-primary)' }}>
                       {item.title}
                     </div>
                   )}
@@ -102,7 +108,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 <button
                   type="button"
                   onClick={() => dismiss(item.id)}
-                  className="p-1 rounded hover:bg-[color:var(--nx-bg-hover)] shrink-0"
+                  className="p-1 rounded-[var(--nx-radius-xs)] nx-hover-row shrink-0"
                   aria-label="Fechar notificação"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />

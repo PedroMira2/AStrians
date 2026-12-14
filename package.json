@@ -14,6 +14,7 @@
   ],
   "scripts": {
     "dev": "npm --workspace=apps/desktop run dev",
+    "open:local": "bash scripts/open-local-app.sh",
     "build": "npm --workspace=apps/desktop run build",
     "typecheck": "npm --workspaces --if-present run typecheck && npm run typecheck:e2e",
     "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit",

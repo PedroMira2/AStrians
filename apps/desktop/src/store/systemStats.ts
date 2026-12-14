@@ -25,6 +25,10 @@ export interface SystemStatsStore {
   getSnapshot: () => SystemStats | null;
   getHistory: () => StatsSample[];
   getSubscriberCount: () => number;
+  getIntervalMs: () => number;
+  setIntervalMs: (ms: number) => void;
+  isPaused: () => boolean;
+  setPaused: (paused: boolean) => void;
   refresh: () => Promise<void>;
   syncVisibility: () => void;
   stop: () => void;
@@ -32,8 +36,8 @@ export interface SystemStatsStore {
 
 export function createSystemStatsStore({
   fetchStats,
-  intervalMs = 3000,
-  historyLimit = 40,
+  intervalMs = 1000,
+  historyLimit = 60,
   isHidden,
   setTimer,
   clearTimer,
@@ -50,6 +54,8 @@ export function createSystemStatsStore({
   let history: StatsSample[] = [];
   let timer: number | null = null;
   let busy = false;
+  let currentIntervalMs = Math.max(500, intervalMs);
+  let paused = false;
   const listeners = new Set<Listener>();
 
   const emit = () => {
@@ -80,16 +86,33 @@ export function createSystemStatsStore({
   };
 
   const start = () => {
-    if (timer !== null || listeners.size === 0 || hidden()) return;
+    if (timer !== null || listeners.size === 0 || hidden() || paused) return;
     void refresh();
     timer = schedule(() => {
       void refresh();
-    }, intervalMs);
+    }, currentIntervalMs);
   };
 
   const syncVisibility = () => {
-    if (hidden()) stop();
+    if (hidden() || paused) stop();
     else start();
+  };
+
+  const setIntervalMs = (ms: number) => {
+    const next = Math.max(500, Math.round(ms));
+    if (next === currentIntervalMs) return;
+    currentIntervalMs = next;
+    stop();
+    if (!paused) start();
+    emit();
+  };
+
+  const setPaused = (nextPaused: boolean) => {
+    if (paused === nextPaused) return;
+    paused = nextPaused;
+    if (paused) stop();
+    else start();
+    emit();
   };
 
   const subscribe = (listener: Listener) => {
@@ -106,6 +129,10 @@ export function createSystemStatsStore({
     getSnapshot: () => snapshot,
     getHistory: () => history,
     getSubscriberCount: () => listeners.size,
+    getIntervalMs: () => currentIntervalMs,
+    setIntervalMs,
+    isPaused: () => paused,
+    setPaused,
     refresh,
     syncVisibility,
     stop,
@@ -131,4 +158,24 @@ export function useSystemStats(): SystemStats | null {
 export function useStatsHistory(): StatsSample[] {
   const stats = useSystemStats();
   return useMemo(() => systemStatsStore.getHistory(), [stats]);
+}
+
+export function useSystemStatsControl() {
+  const intervalMs = useSyncExternalStore(
+    systemStatsStore.subscribe,
+    systemStatsStore.getIntervalMs,
+    () => 1000
+  );
+  const paused = useSyncExternalStore(
+    systemStatsStore.subscribe,
+    systemStatsStore.isPaused,
+    () => false
+  );
+  return {
+    intervalMs,
+    paused,
+    setIntervalMs: systemStatsStore.setIntervalMs,
+    setPaused: systemStatsStore.setPaused,
+    refreshNow: systemStatsStore.refresh,
+  };
 }

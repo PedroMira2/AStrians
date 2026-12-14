@@ -11,27 +11,27 @@ const TONE_STYLES: Record<Tone, React.CSSProperties> = {
   accent: {
     backgroundColor: 'var(--nx-accent-soft)',
     color: 'var(--nx-accent-fg)',
-    borderColor: 'transparent',
+    borderColor: 'rgba(196, 60, 11, 0.2)',
   },
   success: {
     backgroundColor: 'var(--nx-success-soft)',
     color: 'var(--nx-success)',
-    borderColor: 'transparent',
+    borderColor: 'rgba(52, 211, 153, 0.22)',
   },
   warning: {
     backgroundColor: 'var(--nx-warning-soft)',
     color: 'var(--nx-warning)',
-    borderColor: 'transparent',
+    borderColor: 'rgba(251, 191, 36, 0.22)',
   },
   danger: {
     backgroundColor: 'var(--nx-danger-soft)',
     color: 'var(--nx-danger)',
-    borderColor: 'transparent',
+    borderColor: 'rgba(251, 113, 133, 0.22)',
   },
   info: {
     backgroundColor: 'var(--nx-info-soft)',
     color: 'var(--nx-info)',
-    borderColor: 'transparent',
+    borderColor: 'rgba(56, 189, 248, 0.22)',
   },
 };
 
@@ -42,7 +42,7 @@ export const Badge: React.FC<{ tone?: Tone; className?: string; children: React.
 }) => (
   <span
     style={TONE_STYLES[tone]}
-    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border leading-tight ${className}`}
+    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border leading-tight ${className}`}
   >
     {children}
   </span>

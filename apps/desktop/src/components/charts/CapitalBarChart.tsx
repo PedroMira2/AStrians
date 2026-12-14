@@ -3,8 +3,8 @@ import { scaleLinear } from 'd3-scale';
 import { paddedDomain } from './chartMath.js';
 
 const WIDTH = 640;
-const ROW_HEIGHT = 30;
-const MARGIN = { top: 26, right: 72, bottom: 16, left: 92 };
+const ROW_HEIGHT = 34;
+const MARGIN = { top: 28, right: 86, bottom: 16, left: 96 };
 const fmt = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0 });
 
 export interface CapitalBarRow {
@@ -23,7 +23,7 @@ export const CapitalBarChart: React.FC<CapitalBarChartProps> = ({ capital, rows 
   if (data.length === 0) return null;
 
   const height = MARGIN.top + MARGIN.bottom + data.length * ROW_HEIGHT;
-  const domain = paddedDomain([...data.map((row) => row.value), capital], [0, capital], 0.05);
+  const domain = paddedDomain([...data.map((row) => row.value), capital], [0, capital], 0.06);
   const x = scaleLinear().domain(domain).range([MARGIN.left, WIDTH - MARGIN.right]);
   const baseline = x(capital);
   const titleId = 'nx-capital-bars-title';
@@ -43,41 +43,57 @@ export const CapitalBarChart: React.FC<CapitalBarChartProps> = ({ capital, rows 
           strokeWidth={1}
         />
         <text x={baseline} y={MARGIN.top - 14} textAnchor="middle" fontSize={10} fill="var(--nx-text-muted)">
-          capital atual
+          capital inicial ({fmt.format(capital)})
         </text>
 
         {data.map((row, index) => {
-          const y = MARGIN.top + index * ROW_HEIGHT + 6;
+          const y = MARGIN.top + index * ROW_HEIGHT + 7;
           const end = x(row.value);
           const left = Math.min(baseline, end);
-          const width = Math.max(1, Math.abs(end - baseline));
+          const width = Math.max(3, Math.abs(end - baseline));
           const positive = row.value >= capital;
           return (
             <g key={row.ticker}>
-              <text x={MARGIN.left - 8} y={y + 12} textAnchor="end" fontSize={11} fill="var(--nx-text-secondary)">
+              <text
+                x={MARGIN.left - 10}
+                y={y + 13}
+                textAnchor="end"
+                fontSize={11}
+                fontWeight={600}
+                fill="var(--nx-text-primary)"
+              >
                 {row.ticker}
               </text>
               <rect
+                x={MARGIN.left}
+                y={y + 4}
+                width={WIDTH - MARGIN.left - MARGIN.right}
+                height={10}
+                rx={5}
+                fill="var(--nx-bg-subtle)"
+              />
+              <rect
                 x={left}
-                y={y}
+                y={y + 1}
                 width={width}
                 height={16}
-                rx={3}
+                rx={6}
                 fill={positive ? 'var(--nx-success)' : 'var(--nx-danger)'}
-                fillOpacity={0.85}
+                fillOpacity={0.88}
               >
                 <title>
                   {`${row.name} (${row.ticker}): ${fmt.format(row.value)} (${row.rate > 0 ? '+' : ''}${row.rate}%)`}
                 </title>
               </rect>
               <text
-                x={positive ? end + 6 : end - 6}
-                y={y + 12}
+                x={positive ? end + 8 : end - 8}
+                y={y + 13}
                 textAnchor={positive ? 'start' : 'end'}
                 fontSize={11}
+                fontWeight={600}
                 fill="var(--nx-text-secondary)"
               >
-                {fmt.format(row.value)}
+                {`${fmt.format(row.value)} (${row.rate > 0 ? '+' : ''}${row.rate}%)`}
               </text>
             </g>
           );

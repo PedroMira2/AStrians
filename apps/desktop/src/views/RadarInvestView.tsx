@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Search, TrendingUp } from 'lucide-react';
 import type { RadarComparisonResult, RadarReport, RadarScanOptions } from '@nexus/contracts';
-import { Button } from '../components/ui/Button.js';
 import { Badge } from '../components/ui/Badge.js';
+import { Button } from '../components/ui/Button.js';
 import { FilterPills } from '../components/ui/FilterPills.js';
 import { Notice } from '../components/ui/Notice.js';
-import { PageHeader, EmptyState } from '../components/ui/PageHeader.js';
+import { EmptyState, PageHeader } from '../components/ui/PageHeader.js';
 import { Panel } from '../components/ui/Panel.js';
 import { useToast } from '../components/ui/ToastProvider.js';
 import { CapitalBarChart } from '../components/charts/CapitalBarChart.js';
 import { ScenarioFanChart } from '../components/charts/ScenarioFanChart.js';
 import { horizonMonths } from '../components/charts/chartMath.js';
+import { TiltSurface } from '../components/motion/TiltSurface.js';
 
 type MarketFilter = 'all' | 'us' | 'b3' | 'eu';
 
@@ -20,6 +21,8 @@ function classifyMarket(exchange: string, b3Ticker?: string): Exclude<MarketFilt
   if (ex.includes('EUR') || ex.includes('XETRA') || ex.includes('LSE') || ex.includes('PA') || ex.includes('MI')) return 'eu';
   return 'us';
 }
+
+const CAPITAL_PRESETS = [500, 2500, 10000];
 
 export const RadarInvestView: React.FC = () => {
   const { toast } = useToast();
@@ -97,7 +100,7 @@ export const RadarInvestView: React.FC = () => {
 
   const handleScan = async () => {
     setScanning(true);
-        try {
+    try {
       const res = await window.nexus.investRunScan(tickerFilter.trim() || undefined, { provider: providerMode });
       if (res.ok) {
         await loadReports();
@@ -116,8 +119,10 @@ export const RadarInvestView: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Inteligência Quantitativa & Cenários"
+        icon={<TrendingUp className="w-4 h-4" />}
         title="RadarInvest Global"
-        description="Análise probabilística (EUA, Europa e Brasil B3) alimentada pelo AI Gateway & Google Search."
+        description="Análise probabilística multi-mercado (EUA, Europa e Brasil B3) alimentada pelo AI Gateway & Google Search."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
@@ -136,24 +141,23 @@ export const RadarInvestView: React.FC = () => {
                 className="nx-input pl-8 w-52"
               />
             </div>
-              <select
-                aria-label="Motor IA do RadarInvest"
-                value={providerMode}
-                onChange={(e) => setProviderMode(e.target.value as NonNullable<RadarScanOptions['provider']>)}
-                className="nx-input w-44 text-xs"
-              >
-                <option value="auto">Motor: Auto (Gemini/Ollama)</option>
-                <option value="gemini">Gemini Cloud + Web</option>
-                <option value="ollama">Ollama Local Offline</option>
-              </select>
-              <Button variant="primary" loading={scanning} onClick={() => void handleScan()}>
+            <select
+              aria-label="Motor IA do RadarInvest"
+              value={providerMode}
+              onChange={(e) => setProviderMode(e.target.value as NonNullable<RadarScanOptions['provider']>)}
+              className="nx-input w-44 text-xs"
+            >
+              <option value="auto">Motor: Auto (Gemini/Ollama)</option>
+              <option value="gemini">Gemini Cloud + Web</option>
+              <option value="ollama">Ollama Local Offline</option>
+            </select>
+            <Button variant="primary" loading={scanning} onClick={() => void handleScan()}>
               <RefreshCw className={`w-4 h-4 ${scanning ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>{scanning ? 'A pesquisar...' : 'Novo Radar'}</span>
             </Button>
           </div>
         }
       />
-
 
       {!latest ? (
         <EmptyState
@@ -165,38 +169,57 @@ export const RadarInvestView: React.FC = () => {
         <>
           <Notice
             tone={latest.offlineMode ? 'info' : 'warning'}
-            title={`Alerta de Dias Perigosos (${latest.timestamp})`}
+            title={`Regime Macro & Dias Críticos (${latest.timestamp})`}
           >
-            <div className="flex flex-wrap items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
               <Badge tone={latest.offlineMode ? 'warning' : 'success'}>
                 {latest.offlineMode ? 'Ollama Local (Modo Offline • Sem Pesquisa Web)' : 'Gemini Cloud (Web Grounding)'}
               </Badge>
               {latest.providerUsed && <Badge tone="neutral">{latest.providerUsed}</Badge>}
             </div>
-            <p className="font-medium">{latest.dangerousDays}</p>
+            <p className="font-medium text-[color:var(--nx-text-primary)]">{latest.dangerousDays}</p>
             <p className="text-[color:var(--nx-text-muted)] mt-1">{latest.todaySimple}</p>
           </Notice>
 
           {/* Simulador de Capital + Filtro Regional */}
-          <div className="nx-surface p-4 space-y-4 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <label htmlFor="nx-radar-capital" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+          <div className="nx-raised p-5 space-y-4 text-sm">
+            <div className="flex flex-wrap items-end justify-between gap-5">
+              <div className="space-y-1.5">
+                <label htmlFor="nx-radar-capital" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block">
                   Capital Simulado (€ / R$)
                 </label>
-                <input
-                  id="nx-radar-capital"
-                  type="number"
-                  min={50}
-                  step={50}
-                  value={capital}
-                  onChange={(e) => setCapital(Math.max(50, Number(e.target.value) || 50))}
-                  className="nx-input w-36 tabular-nums"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    id="nx-radar-capital"
+                    type="number"
+                    min={50}
+                    step={50}
+                    value={capital}
+                    onChange={(e) => setCapital(Math.max(50, Number(e.target.value) || 50))}
+                    className="nx-input w-36 font-mono tabular-nums"
+                  />
+                  <div className="flex items-center gap-1">
+                    {CAPITAL_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setCapital(preset)}
+                        className="px-2.5 py-1.5 rounded-full text-[11px] font-mono border nx-control nx-hover-row"
+                        style={{
+                          backgroundColor: capital === preset ? 'var(--nx-accent-soft)' : 'var(--nx-bg-surface)',
+                          borderColor: capital === preset ? 'var(--nx-accent)' : 'var(--nx-border)',
+                          color: capital === preset ? 'var(--nx-accent-fg)' : 'var(--nx-text-secondary)',
+                        }}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
-              <div className="flex-1 min-w-[220px]">
-                <div className="flex items-center justify-between mb-1">
+              <div className="flex-1 min-w-[240px]">
+                <div className="flex items-center justify-between mb-1.5">
                   <label htmlFor="nx-radar-scenario" className="text-xs font-medium text-[color:var(--nx-text-secondary)]">
                     Cenário: <strong className="text-[color:var(--nx-text)]">{scenarioLabel}</strong>
                   </label>
@@ -207,7 +230,7 @@ export const RadarInvestView: React.FC = () => {
                         type="button"
                         aria-pressed={scenario === idx}
                         onClick={() => setScenario(idx as 0 | 1 | 2)}
-                        className="px-2 py-0.5 rounded text-[11px] font-medium border transition-colors"
+                        className="px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors"
                         style={{
                           backgroundColor: scenario === idx ? 'var(--nx-accent-soft)' : 'transparent',
                           borderColor: scenario === idx ? 'var(--nx-accent)' : 'var(--nx-border)',
@@ -263,14 +286,14 @@ export const RadarInvestView: React.FC = () => {
           <Panel
             title="Projeção de Capital & Cenários"
             titleId="nx-radar-projection-title"
-            description={`Evolução do capital simulado e comparação de retorno no cenário ${scenarioLabel.toLowerCase()}.`}
+            description={`Evolução do capital simulado e comparação de retorno no cenário ${scenarioLabel.toLowerCase()}. Passe o cursor no gráfico para inspecionar mês a mês.`}
             actions={
               chartOpportunity ? (
                 <select
                   aria-label="Selecionar ativo para projeção"
                   value={chartOpportunity.ticker}
                   onChange={(e) => setChartTicker(e.target.value)}
-                  className="nx-input py-1 text-xs w-52"
+                  className="nx-input py-1 text-xs w-56"
                 >
                   {filteredOpps.map((item) => (
                     <option key={`${item.rank}_${item.ticker}`} value={item.ticker}>
@@ -294,7 +317,7 @@ export const RadarInvestView: React.FC = () => {
                   }}
                   activeScenario={scenario}
                 />
-                <div className="space-y-2">
+                <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--nx-border)' }}>
                   <h3 className="nx-kicker">Capital final por ativo — cenário {scenarioLabel.toLowerCase()}</h3>
                   <CapitalBarChart capital={capital} rows={chartRows} />
                 </div>
@@ -319,53 +342,76 @@ export const RadarInvestView: React.FC = () => {
                 Oportunidades Analisadas ({filteredOpps.length})
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredOpps.map((op) => {
-                const rate =
-                  scenario === 0 ? op.returnBearPct : scenario === 1 ? op.returnBasePct : op.returnBullPct;
-                const projected = capital * (1 + rate / 100);
-                return (
-                  <article key={`${op.rank}_${op.ticker}`} className="nx-surface p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-semibold text-sm flex items-center gap-2 text-[color:var(--nx-text)]">
-                          <TrendingUp className="w-4 h-4 text-[color:var(--nx-success)] shrink-0" aria-hidden="true" />
-                          <span>
-                            {op.name} ({op.ticker})
-                          </span>
-                        </h3>
-                        <div className="text-xs text-[color:var(--nx-text-muted)] mt-0.5">
-                          {op.exchange} {op.b3Ticker ? `• BDR: ${op.b3Ticker}` : ''} • {op.horizonLabel}
+                {filteredOpps.map((op) => {
+                  const rate =
+                    scenario === 0 ? op.returnBearPct : scenario === 1 ? op.returnBasePct : op.returnBullPct;
+                  const projected = capital * (1 + rate / 100);
+                  const isFocused = chartOpportunity?.ticker === op.ticker;
+                  return (
+                    <TiltSurface
+                      key={`${op.rank}_${op.ticker}`}
+                      className="nx-raised p-5 space-y-3.5"
+                      style={{
+                        borderColor: isFocused ? 'var(--nx-accent)' : 'var(--nx-border)',
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="px-1.5 py-0.5 rounded-[var(--nx-radius-xs)] font-mono text-[10px] font-semibold"
+                              style={{ backgroundColor: 'var(--nx-bg-subtle)', color: 'var(--nx-text-secondary)' }}
+                            >
+                              #{op.rank}
+                            </span>
+                            <h3 className="font-semibold text-sm nx-display text-[color:var(--nx-text)]">
+                              {op.name} ({op.ticker})
+                            </h3>
+                          </div>
+                          <div className="text-xs font-mono text-[color:var(--nx-text-muted)] mt-1">
+                            {op.exchange} {op.b3Ticker ? `• BDR: ${op.b3Ticker}` : ''} • {op.horizonLabel}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge tone={op.decision === 'SIM' ? 'success' : 'warning'}>{op.decision}</Badge>
+                          <Button size="sm" variant="ghost" onClick={() => setChartTicker(op.ticker)}>
+                            Projetar
+                          </Button>
                         </div>
                       </div>
-                      <Badge tone={rate >= 0 ? 'success' : 'warning'}>{op.decision}</Badge>
-                    </div>
 
-                    <p className="text-xs text-[color:var(--nx-text-secondary)] leading-relaxed">{op.simpleWhy}</p>
+                      <p className="text-xs text-[color:var(--nx-text-secondary)] leading-relaxed">{op.simpleWhy}</p>
 
-                    <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[color:var(--nx-border)] text-xs tabular-nums">
-                      <div>
-                        <span className="text-[color:var(--nx-text-muted)] block">Cotação</span>
-                        <strong className="text-[color:var(--nx-text)]">
-                          {op.currentPriceNative} {op.nativeCurrency}
-                        </strong>
+                      <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[color:var(--nx-border)] text-xs tabular-nums">
+                        <div>
+                          <span className="nx-kicker block">Cotação</span>
+                          <strong className="font-mono text-sm mt-0.5 block text-[color:var(--nx-text)]">
+                            {op.currentPriceNative} {op.nativeCurrency}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="nx-kicker block">Retorno</span>
+                          <strong
+                            className="font-mono text-sm mt-0.5 block"
+                            style={{ color: rate >= 0 ? 'var(--nx-success)' : 'var(--nx-danger)' }}
+                          >
+                            {rate > 0 ? `+${rate}%` : `${rate}%`}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="nx-kicker block">Projeção</span>
+                          <strong className="font-mono text-sm mt-0.5 block text-[color:var(--nx-text)]">
+                            {projected.toFixed(2)}
+                          </strong>
+                        </div>
                       </div>
-                      <div>
-                        <span className="text-[color:var(--nx-text-muted)] block">Retorno Cenário</span>
-                        <strong style={{ color: rate >= 0 ? 'var(--nx-success)' : 'var(--nx-danger)' }}>
-                          {rate > 0 ? `+${rate}%` : `${rate}%`}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-[color:var(--nx-text-muted)] block">Projeção</span>
-                        <strong className="text-[color:var(--nx-text)]">{projected.toFixed(2)}</strong>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+                    </TiltSurface>
+                  );
+                })}
               </div>
             </section>
           )}
+
           {reports.length >= 2 && (
             <Panel
               title="Comparador Histórico (invest_runs)"
@@ -411,29 +457,29 @@ export const RadarInvestView: React.FC = () => {
                     <table className="w-full border-collapse text-left tabular-nums">
                       <thead>
                         <tr className="border-b border-[color:var(--nx-border)] text-[color:var(--nx-text-secondary)]">
-                          <th className="py-1.5 pr-3">Ticker</th>
-                          <th className="py-1.5 pr-3">Estado</th>
-                          <th className="py-1.5 pr-3">Decisão</th>
-                          <th className="py-1.5 pr-3">Δ Preço</th>
-                          <th className="py-1.5">Δ Retorno Base</th>
+                          <th className="py-2 pr-3">Ticker</th>
+                          <th className="py-2 pr-3">Estado</th>
+                          <th className="py-2 pr-3">Decisão</th>
+                          <th className="py-2 pr-3">Δ Preço</th>
+                          <th className="py-2">Δ Retorno Base</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[color:var(--nx-border)]">
                         {comparison.deltas.map((d) => (
-                          <tr key={d.ticker}>
-                            <td className="py-1.5 pr-3 font-mono font-medium">{d.ticker}</td>
-                            <td className="py-1.5 pr-3 capitalize">{d.status}</td>
-                            <td className="py-1.5 pr-3">
+                          <tr key={d.ticker} className="nx-hover-row">
+                            <td className="py-2 pr-3 font-mono font-medium">{d.ticker}</td>
+                            <td className="py-2 pr-3 capitalize">{d.status}</td>
+                            <td className="py-2 pr-3">
                               {d.baselineDecision && d.targetDecision
                                 ? `${d.baselineDecision} → ${d.targetDecision}`
                                 : d.targetDecision || d.baselineDecision || '—'}
                             </td>
-                            <td className="py-1.5 pr-3 font-mono">
+                            <td className="py-2 pr-3 font-mono">
                               {d.priceDelta !== undefined
                                 ? `${d.priceDelta >= 0 ? '+' : ''}${d.priceDelta}${d.priceDeltaPct !== undefined ? ` (${d.priceDeltaPct}%)` : ''}`
                                 : '—'}
                             </td>
-                            <td className="py-1.5 font-mono">
+                            <td className="py-2 font-mono">
                               {d.returnBaseDeltaPct !== undefined
                                 ? `${d.returnBaseDeltaPct >= 0 ? '+' : ''}${d.returnBaseDeltaPct} pp`
                                 : '—'}

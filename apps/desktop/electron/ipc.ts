@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,6 +24,7 @@ import {
   type RadarScanOptions,
   type ReCommandName,
   type ReportsOverview,
+  type SystemProcessInfo,
   type SystemStats,
   type VoiceEngine,
 } from '@nexus/contracts';
@@ -115,6 +117,73 @@ export interface KernelContext {
   userDataDir?: string;
 }
 
+let prevCpuTotals: { idle: number; total: number } | null = null;
+let prevNetSample: { rx: number; tx: number; at: number } | null = null;
+let cachedTopProcesses: SystemProcessInfo[] = [];
+let topProcessesUpdatedAt = 0;
+let topProcessesInFlight = false;
+
+function readLinuxNetTotals(): { rx: number; tx: number } | null {
+  if (process.platform !== 'linux') return null;
+  try {
+    const content = fs.readFileSync('/proc/net/dev', 'utf8');
+    let rx = 0;
+    let tx = 0;
+    for (const line of content.split('\n').slice(2)) {
+      const trimmed = line.trim();
+      if (!trimmed || !trimmed.includes(':')) continue;
+      const [ifaceRaw, rest] = trimmed.split(':');
+      if (!ifaceRaw || !rest) continue;
+      const iface = ifaceRaw.trim();
+      if (iface === 'lo') continue;
+      const cols = rest.trim().split(/\s+/);
+      const r = Number(cols[0] ?? 0);
+      const t = Number(cols[8] ?? 0);
+      if (Number.isFinite(r)) rx += r;
+      if (Number.isFinite(t)) tx += t;
+    }
+    return { rx, tx };
+  } catch {
+    return null;
+  }
+}
+
+function refreshTopProcessesAsync(): void {
+  const now = Date.now();
+  if (topProcessesInFlight || now - topProcessesUpdatedAt < 2500) return;
+  if (process.platform !== 'linux' && process.platform !== 'darwin') return;
+  topProcessesInFlight = true;
+  const args =
+    process.platform === 'linux'
+      ? ['-eo', 'pid=,comm=,%cpu=,%mem=', '--sort=-%cpu']
+      : ['-Ao', 'pid=,comm=,%cpu=,%mem=', '-r'];
+  execFile('ps', args, { timeout: 1500, maxBuffer: 256 * 1024 }, (err, stdout) => {
+    topProcessesInFlight = false;
+    topProcessesUpdatedAt = Date.now();
+    if (err || !stdout) return;
+    const parsed: SystemProcessInfo[] = [];
+    for (const line of stdout.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const match = trimmed.match(/^(\d+)\s+(.+?)\s+(\d+(?:[.,]\d+)?)\s+(\d+(?:[.,]\d+)?)$/);
+      if (!match || !match[1] || !match[2] || !match[3] || !match[4]) continue;
+      const pid = Number(match[1]);
+      const name = path.basename(match[2].trim());
+      const cpuPercent = Number(match[3].replace(',', '.'));
+      const memPercent = Number(match[4].replace(',', '.'));
+      if (!Number.isFinite(pid) || name === 'ps') continue;
+      parsed.push({
+        pid,
+        name,
+        cpuPercent: Number.isFinite(cpuPercent) ? Number(cpuPercent.toFixed(1)) : 0,
+        memPercent: Number.isFinite(memPercent) ? Number(memPercent.toFixed(1)) : 0,
+      });
+      if (parsed.length >= 5) break;
+    }
+    cachedTopProcesses = parsed;
+  });
+}
+
 function readSystemStats(): SystemStats {
   const cpus = os.cpus();
   const totalMemBytes = os.totalmem();
@@ -129,7 +198,14 @@ function readSystemStats(): SystemStats {
       idle += c.times.idle;
       total += c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq;
     }
-    cpuUsagePercent = total > 0 ? Number((((total - idle) / total) * 100).toFixed(1)) : 0;
+    if (prevCpuTotals && total > prevCpuTotals.total) {
+      const dTotal = total - prevCpuTotals.total;
+      const dIdle = Math.max(0, idle - prevCpuTotals.idle);
+      cpuUsagePercent = Number((Math.max(0, Math.min(1, (dTotal - dIdle) / dTotal)) * 100).toFixed(1));
+    } else {
+      cpuUsagePercent = total > 0 ? Number((((total - idle) / total) * 100).toFixed(1)) : 0;
+    }
+    prevCpuTotals = { idle, total };
   }
 
   let localIp = '127.0.0.1';
@@ -143,6 +219,36 @@ function readSystemStats(): SystemStats {
     if (localIp !== '127.0.0.1') break;
   }
 
+  let netRxBytesPerSec: number | undefined;
+  let netTxBytesPerSec: number | undefined;
+  const netNow = readLinuxNetTotals();
+  if (netNow) {
+    const nowMs = Date.now();
+    if (prevNetSample && nowMs > prevNetSample.at) {
+      const dtSec = (nowMs - prevNetSample.at) / 1000;
+      netRxBytesPerSec = Math.max(0, Math.round((netNow.rx - prevNetSample.rx) / dtSec));
+      netTxBytesPerSec = Math.max(0, Math.round((netNow.tx - prevNetSample.tx) / dtSec));
+    } else {
+      netRxBytesPerSec = 0;
+      netTxBytesPerSec = 0;
+    }
+    prevNetSample = { rx: netNow.rx, tx: netNow.tx, at: nowMs };
+  }
+
+  let diskFreeBytes: number | undefined;
+  let diskTotalBytes: number | undefined;
+  try {
+    const st = fs.statfsSync(os.homedir());
+    diskFreeBytes = st.bavail * st.bsize;
+    diskTotalBytes = st.blocks * st.bsize;
+  } catch {
+    // statfsSync optional on restricted mounts
+  }
+
+  refreshTopProcessesAsync();
+
+  const loadAvg1m = Number((os.loadavg()[0] ?? 0).toFixed(2));
+
   return {
     platform: process.platform,
     arch: os.arch(),
@@ -155,6 +261,12 @@ function readSystemStats(): SystemStats {
     freeMemBytes,
     usedMemPercent,
     localIp,
+    loadAvg1m,
+    netRxBytesPerSec,
+    netTxBytesPerSec,
+    diskFreeBytes,
+    diskTotalBytes,
+    topProcesses: cachedTopProcesses.length > 0 ? cachedTopProcesses : undefined,
   };
 }
 

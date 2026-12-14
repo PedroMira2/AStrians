@@ -1,91 +1,115 @@
 :root {
   color-scheme: light;
+  --nx-font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, -apple-system, sans-serif;
   --nx-font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
   --nx-font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
 
-  --nx-radius-sm: 0.25rem;
-  --nx-radius-md: 0.375rem;
-  --nx-radius-lg: 0.5rem;
+  --nx-radius-xs: 0.4375rem;
+  --nx-radius-sm: 0.625rem;
+  --nx-radius-md: 0.8125rem;
+  --nx-radius-lg: 1.125rem;
+  --nx-radius-xl: 1.5rem;
+  --nx-radius-pill: 9999px;
 
-  --nx-bg-canvas: #f7f7f5;
-  --nx-bg-surface: #ffffff;
-  --nx-bg-raised: #fcfcfa;
-  --nx-bg-subtle: #efeff0;
+  --nx-bg-canvas: #f3f2ee;
+  --nx-bg-stage: #f8f7f4;
+  --nx-bg-surface: #fbfaf7;
+  --nx-bg-raised: #ffffff;
+  --nx-bg-subtle: #ebe9e3;
   --nx-bg-elevated: #ffffff;
-  --nx-bg-hover: #f2f2ef;
+  --nx-bg-hover: #efede7;
+  --nx-bg-glass: rgba(248, 247, 244, 0.84);
 
-  --nx-border: rgba(20, 20, 19, 0.1);
-  --nx-border-strong: rgba(20, 20, 19, 0.2);
+  --nx-border: rgba(17, 18, 22, 0.085);
+  --nx-border-strong: rgba(17, 18, 22, 0.17);
+  --nx-specular: rgba(255, 255, 255, 0.85);
 
-  --nx-text-primary: #141413;
+  --nx-text-primary: #111216;
   --nx-text: var(--nx-text-primary);
-  --nx-text-secondary: #52514d;
-  --nx-text-muted: #6e6d68;
+  --nx-text-secondary: #454752;
+  --nx-text-muted: #5f616e;
 
-  --nx-accent: #c2410c;
-  --nx-accent-fg: #b23b0b;
-  --nx-accent-hover: #9a3412;
-  --nx-accent-soft: rgba(178, 59, 11, 0.1);
+  --nx-accent: #c43c0b;
+  --nx-accent-fg: #b33407;
+  --nx-accent-hover: #a12e06;
+  --nx-accent-soft: rgba(179, 52, 7, 0.09);
   --nx-accent-contrast: #ffffff;
 
-  --nx-success: #14732f;
-  --nx-success-soft: rgba(20, 115, 47, 0.1);
-  --nx-warning: #92400e;
-  --nx-warning-soft: rgba(146, 64, 14, 0.1);
-  --nx-danger: #b91c1c;
-  --nx-danger-fill: #b91c1c;
-  --nx-danger-soft: rgba(185, 28, 28, 0.1);
-  --nx-info: #0369a1;
-  --nx-info-soft: rgba(3, 105, 161, 0.1);
+  --nx-success: #0f6e3a;
+  --nx-success-soft: rgba(15, 110, 58, 0.09);
+  --nx-warning: #8c4208;
+  --nx-warning-soft: rgba(140, 66, 8, 0.09);
+  --nx-danger: #b81d24;
+  --nx-danger-fill: #b81d24;
+  --nx-danger-soft: rgba(184, 29, 36, 0.09);
+  --nx-info: #075e8f;
+  --nx-info-soft: rgba(7, 94, 143, 0.09);
+  --nx-iris: #5b3fd1;
+  --nx-iris-soft: rgba(91, 63, 209, 0.09);
 
-  --nx-focus-ring: #c2410c;
-  --nx-terminal-bg: #101114;
-  --nx-terminal-text: #d4f4dd;
-  --nx-terminal-error: #fca5a5;
-  --nx-shadow-overlay: 0 20px 44px -16px rgba(20, 20, 19, 0.22), 0 4px 12px rgba(20, 20, 19, 0.08);
-  --nx-raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(20, 20, 19, 0.04);
+  --nx-focus-ring: #c43c0b;
+  --nx-terminal-bg: #0b0d13;
+  --nx-terminal-text: #c7f9df;
+  --nx-terminal-error: #fda4af;
 
-  --nx-kpi-size: 1.75rem;
-  --nx-kpi-line: 1.1;
+  --nx-shadow-stage: 0 18px 42px -24px rgba(17, 18, 22, 0.14), 0 1px 3px rgba(17, 18, 22, 0.05);
+  --nx-shadow-card: 0 1px 2px rgba(17, 18, 22, 0.04), 0 8px 24px -16px rgba(17, 18, 22, 0.08);
+  --nx-raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 6px -1px rgba(17, 18, 22, 0.05), 0 12px 28px -18px rgba(17, 18, 22, 0.1);
+  --nx-inset-well: inset 0 1px 2px rgba(17, 18, 22, 0.07), inset 0 0 0 1px rgba(17, 18, 22, 0.04);
+  --nx-shadow-overlay: 0 28px 60px -18px rgba(17, 18, 22, 0.24), 0 4px 16px rgba(17, 18, 22, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --nx-glow-accent: radial-gradient(600px circle at 20% 0%, rgba(196, 60, 11, 0.065), transparent 60%);
+
+  --nx-kpi-size: 1.95rem;
+  --nx-kpi-line: 1.05;
 }
 
 .dark {
   color-scheme: dark;
-  --nx-bg-canvas: #0b0b0d;
-  --nx-bg-surface: #131316;
-  --nx-bg-raised: #17171c;
-  --nx-bg-subtle: #1b1b20;
-  --nx-bg-elevated: #1c1c22;
-  --nx-bg-hover: #222229;
+  --nx-bg-canvas: #08090d;
+  --nx-bg-stage: #0c0e14;
+  --nx-bg-surface: #101218;
+  --nx-bg-raised: #151821;
+  --nx-bg-subtle: #191d28;
+  --nx-bg-elevated: #171b25;
+  --nx-bg-hover: #1e2330;
+  --nx-bg-glass: rgba(12, 14, 20, 0.8);
 
-  --nx-border: rgba(255, 255, 255, 0.08);
-  --nx-border-strong: rgba(255, 255, 255, 0.16);
+  --nx-border: rgba(255, 255, 255, 0.075);
+  --nx-border-strong: rgba(255, 255, 255, 0.155);
+  --nx-specular: rgba(255, 255, 255, 0.065);
 
-  --nx-text-primary: #f4f4f2;
+  --nx-text-primary: #f3f4f8;
   --nx-text: var(--nx-text-primary);
-  --nx-text-secondary: #b0b0ba;
-  --nx-text-muted: #84848f;
+  --nx-text-secondary: #aeb3c2;
+  --nx-text-muted: #858b9c;
 
-  --nx-accent: #c2410c;
-  --nx-accent-fg: #fb923c;
+  --nx-accent: #c43c0b;
+  --nx-accent-fg: #ff8a4c;
   --nx-accent-hover: #ea580c;
-  --nx-accent-soft: rgba(234, 88, 12, 0.16);
+  --nx-accent-soft: rgba(255, 122, 51, 0.14);
   --nx-accent-contrast: #ffffff;
 
-  --nx-success: #22c55e;
-  --nx-success-soft: rgba(34, 197, 94, 0.14);
-  --nx-warning: #f59e0b;
-  --nx-warning-soft: rgba(245, 158, 11, 0.14);
-  --nx-danger: #f87171;
-  --nx-danger-fill: #b91c1c;
-  --nx-danger-soft: rgba(248, 113, 113, 0.14);
+  --nx-success: #34d399;
+  --nx-success-soft: rgba(52, 211, 153, 0.13);
+  --nx-warning: #fbbf24;
+  --nx-warning-soft: rgba(251, 191, 36, 0.13);
+  --nx-danger: #fb7185;
+  --nx-danger-fill: #be123c;
+  --nx-danger-soft: rgba(251, 113, 133, 0.13);
   --nx-info: #38bdf8;
-  --nx-info-soft: rgba(56, 189, 248, 0.14);
+  --nx-info-soft: rgba(56, 189, 248, 0.13);
+  --nx-iris: #a78bfa;
+  --nx-iris-soft: rgba(167, 139, 250, 0.14);
 
-  --nx-focus-ring: #fb923c;
-  --nx-terminal-bg: #08080a;
-  --nx-terminal-text: #bbf7d0;
-  --nx-terminal-error: #f87171;
-  --nx-shadow-overlay: 0 24px 48px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --nx-raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --nx-focus-ring: #ff8a4c;
+  --nx-terminal-bg: #07080c;
+  --nx-terminal-text: #c7f9df;
+  --nx-terminal-error: #fda4af;
+
+  --nx-shadow-stage: 0 24px 60px -24px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --nx-shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --nx-raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 12px 32px -16px rgba(0, 0, 0, 0.65);
+  --nx-inset-well: inset 0 1px 3px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --nx-shadow-overlay: 0 28px 64px -14px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --nx-glow-accent: radial-gradient(640px circle at 18% 0%, rgba(255, 122, 51, 0.09), transparent 58%);
 }

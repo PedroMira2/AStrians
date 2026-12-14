@@ -27,5 +27,5 @@ export function applyThemeClass(dark: boolean): void {
   const root = document.documentElement;
   root.classList.toggle('dark', dark);
   root.style.colorScheme = dark ? 'dark' : 'light';
-  root.style.backgroundColor = dark ? '#0b0b0d' : '#f7f7f5';
+  root.style.backgroundColor = dark ? '#08090d' : '#f3f2ee';
 }

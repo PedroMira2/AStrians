@@ -1,11 +1,38 @@
 import React, { useEffect, useState } from 'react';
-import { Binary, CheckCircle2, FolderOpen, Play, Stethoscope, XCircle } from 'lucide-react';
+import { Binary, CheckCircle2, Copy, FolderOpen, Play, Stethoscope, XCircle } from 'lucide-react';
 import type { ReAnalysisResult, ReCommandName } from '@nexus/contracts';
-import { Button } from '../components/ui/Button.js';
 import { Badge } from '../components/ui/Badge.js';
+import { Button } from '../components/ui/Button.js';
 import { Notice } from '../components/ui/Notice.js';
 import { PageHeader } from '../components/ui/PageHeader.js';
 import { useToast } from '../components/ui/ToastProvider.js';
+
+const RE_OPERATIONS: Array<{ id: ReCommandName; code: string; label: string; desc: string }> = [
+  {
+    id: 'analyze-javascript-application',
+    code: 'AST / JS',
+    label: 'Analisar App JS / Electron',
+    desc: 'Auditoria estática de contextIsolation, preload, CSP e superfície IPC.',
+  },
+  {
+    id: 'inspect-artifact',
+    code: 'ARCHIVE',
+    label: 'Inspecionar Artefacto',
+    desc: 'Desempacota e inspeciona manifestos em pacotes .asar, .zip ou .apk.',
+  },
+  {
+    id: 'inspect-pe-resources',
+    code: 'PE / ELF',
+    label: 'Inspecionar Recursos PE',
+    desc: 'Analisa tabelas de recursos, entropia e cabeçalhos em .exe / .dll.',
+  },
+  {
+    id: 'doctor',
+    code: 'DOCTOR',
+    label: 'Diagnóstico (rea doctor)',
+    desc: 'Valida dependências locais, toolchain e estado do motor REA.',
+  },
+];
 
 export const REStudioView: React.FC = () => {
   const { toast } = useToast();
@@ -30,7 +57,7 @@ export const REStudioView: React.FC = () => {
   const handleRun = async () => {
     if (running) return;
     setRunning(true);
-        try {
+    try {
       const res = await window.nexus.reRun(command, command === 'doctor' ? undefined : targetPath);
       setResult(res);
     } catch (err) {
@@ -40,9 +67,17 @@ export const REStudioView: React.FC = () => {
     }
   };
 
+  const formattedOutput = result
+    ? result.parsedJson
+      ? JSON.stringify(result.parsedJson, null, 2)
+      : result.stdout || '(sem saída)'
+    : '';
+
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Laboratório Forense & Análise Estática"
+        icon={<Binary className="w-4 h-4" />}
         title="Laboratório RE (REA Studio)"
         description="Inspeção estática de aplicações Electron/JS, pacotes .asar e binários PE/ELF via reaproject v6.4.0."
         actions={
@@ -65,11 +100,37 @@ export const REStudioView: React.FC = () => {
         </Notice>
       )}
 
+      {/* Operation Mode Selector Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {RE_OPERATIONS.map((op) => {
+          const active = command === op.id;
+          return (
+            <button
+              key={op.id}
+              type="button"
+              onClick={() => setCommand(op.id)}
+              className="nx-raised p-4 text-left space-y-1.5 nx-control"
+              style={{
+                borderColor: active ? 'var(--nx-accent)' : 'var(--nx-border)',
+                backgroundColor: active ? 'var(--nx-accent-soft)' : 'var(--nx-bg-raised)',
+              }}
+            >
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider" style={{ color: active ? 'var(--nx-accent-fg)' : 'var(--nx-text-muted)' }}>
+                {op.code}
+              </span>
+              <div className="text-sm font-semibold nx-display">{op.label}</div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--nx-text-secondary)' }}>
+                {op.desc}
+              </p>
+            </button>
+          );
+        })}
+      </div>
 
-      <div className="nx-surface p-4 space-y-4">
+      <div className="nx-surface p-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           <div>
-            <label htmlFor="nx-rea-command" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+            <label htmlFor="nx-rea-command" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
               Operação REA
             </label>
             <select
@@ -86,7 +147,7 @@ export const REStudioView: React.FC = () => {
           </div>
 
           <div className="md:col-span-2">
-            <label htmlFor="nx-rea-target" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+            <label htmlFor="nx-rea-target" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
               Alvo da Análise
             </label>
             <div className="flex flex-wrap gap-2">
@@ -128,8 +189,8 @@ export const REStudioView: React.FC = () => {
           aria-label="Resultado da análise REA"
         >
           <div
-            className="px-4 py-2.5 border-b flex items-center justify-between text-xs"
-            style={{ borderColor: 'var(--nx-border)' }}
+            className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 text-xs font-sans"
+            style={{ borderColor: 'rgba(255,255,255,0.08)' }}
           >
             <span className="flex items-center gap-2 font-mono">
               <Binary className="w-4 h-4" style={{ color: 'var(--nx-accent-fg)' }} aria-hidden="true" />
@@ -138,9 +199,24 @@ export const REStudioView: React.FC = () => {
                 {result.ok ? 'Sucesso' : 'Falha'}
               </Badge>
             </span>
-            <span className="tabular-nums opacity-75">{result.durationMs} ms</span>
+            <div className="flex items-center gap-2.5">
+              <span className="font-mono tabular-nums opacity-75">{result.durationMs} ms</span>
+              {formattedOutput && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(formattedOutput).catch(() => {});
+                    toast({ tone: 'info', text: 'Saída copiada para a área de transferência.' });
+                  }}
+                >
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Copiar</span>
+                </Button>
+              )}
+            </div>
           </div>
-          <div className="p-4 space-y-2">
+          <div className="p-5 space-y-3">
             {result.stderr && (
               <pre
                 className="text-xs font-mono whitespace-pre-wrap"
@@ -150,10 +226,10 @@ export const REStudioView: React.FC = () => {
               </pre>
             )}
             <pre
-              className="text-xs font-mono max-h-96 overflow-y-auto whitespace-pre-wrap"
+              className="text-xs font-mono max-h-96 overflow-y-auto whitespace-pre-wrap leading-relaxed"
               style={{ color: 'var(--nx-terminal-text)' }}
             >
-              {result.parsedJson ? JSON.stringify(result.parsedJson, null, 2) : result.stdout || '(sem saída)'}
+              {formattedOutput}
             </pre>
           </div>
         </section>

@@ -1,10 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { scaleLinear } from 'd3-scale';
 import { linePath, paddedDomain } from './chartMath.js';
 
 const WIDTH = 640;
-const HEIGHT = 240;
-const MARGIN = { top: 16, right: 20, bottom: 30, left: 70 };
+const HEIGHT = 246;
+const MARGIN = { top: 18, right: 24, bottom: 32, left: 70 };
 const fmt = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0 });
 
 export interface ScenarioFanChartProps {
@@ -23,6 +23,7 @@ export const ScenarioFanChart: React.FC<ScenarioFanChartProps> = ({
   activeScenario,
 }) => {
   const safeMonths = Math.max(1, months);
+  const [hoverMonth, setHoverMonth] = useState<number | null>(null);
   const titleId = `nx-fan-title-${ticker.replace(/[^a-zA-Z0-9]+/g, '-')}`;
   const descId = `${titleId}-desc`;
 
@@ -51,13 +52,55 @@ export const ScenarioFanChart: React.FC<ScenarioFanChartProps> = ({
   const yTicks = y.ticks(4);
   const xTicks = Array.from(new Set(x.ticks(4).map((value) => Math.round(value))));
 
+  const fanPolygon = useMemo(() => {
+    const bullPts = series[2].values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+    const bearPts = [...series[0].values]
+      .reverse()
+      .map((v, idx) => `${x(safeMonths - idx).toFixed(1)},${y(v).toFixed(1)}`);
+    return [...bullPts, ...bearPts].join(' ');
+  }, [series, safeMonths, x, y]);
+
+  const inspectedMonth = hoverMonth ?? safeMonths;
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((e.clientX - rect.left) / rect.width) * WIDTH;
+    const raw = x.invert(svgX);
+    const snapped = Math.max(0, Math.min(safeMonths, Math.round(raw)));
+    setHoverMonth(snapped);
+  };
+
   return (
     <figure className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
+        <span className="nx-kicker">
+          {hoverMonth !== null ? `Inspeção — Mês ${inspectedMonth} de ${safeMonths}` : `Horizonte completo (${safeMonths} meses)`}
+        </span>
+        <div className="flex flex-wrap items-center gap-3 tabular-nums">
+          {series.map((line, index) => (
+            <span
+              key={line.key}
+              className="inline-flex items-center gap-1.5"
+              style={{ opacity: index === activeScenario ? 1 : 0.72 }}
+            >
+              <span aria-hidden="true" className="w-2 h-2 rounded-full" style={{ backgroundColor: line.color }} />
+              <span style={{ color: 'var(--nx-text-muted)' }}>{line.label}:</span>
+              <strong className="font-mono" style={{ color: 'var(--nx-text-primary)' }}>
+                {fmt.format(line.values[inspectedMonth] ?? capital)}
+              </strong>
+            </span>
+          ))}
+        </div>
+      </div>
+
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        className="w-full h-auto"
+        className="w-full h-auto cursor-crosshair select-none"
         role="img"
         aria-labelledby={`${titleId} ${descId}`}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={() => setHoverMonth(null)}
       >
         <title id={titleId}>Projeção de capital para {ticker}</title>
         <desc id={descId}>
@@ -74,7 +117,7 @@ export const ScenarioFanChart: React.FC<ScenarioFanChartProps> = ({
               stroke="var(--nx-border)"
               strokeWidth={1}
             />
-            <text x={MARGIN.left - 8} y={y(tick) + 3} textAnchor="end" fontSize={11} fill="var(--nx-text-muted)">
+            <text x={MARGIN.left - 10} y={y(tick) + 3.5} textAnchor="end" fontSize={11} fill="var(--nx-text-muted)">
               {fmt.format(tick)}
             </text>
           </g>
@@ -93,6 +136,8 @@ export const ScenarioFanChart: React.FC<ScenarioFanChartProps> = ({
           </text>
         ))}
 
+        <polygon points={fanPolygon} fill="var(--nx-accent-fg)" fillOpacity={0.07} />
+
         <line
           x1={MARGIN.left}
           x2={WIDTH - MARGIN.right}
@@ -103,9 +148,20 @@ export const ScenarioFanChart: React.FC<ScenarioFanChartProps> = ({
           strokeWidth={1}
         />
 
+        {hoverMonth !== null && (
+          <line
+            x1={x(inspectedMonth)}
+            x2={x(inspectedMonth)}
+            y1={MARGIN.top}
+            y2={HEIGHT - MARGIN.bottom}
+            stroke="var(--nx-border-strong)"
+            strokeWidth={1}
+          />
+        )}
+
         {series.map((line, index) => {
           const active = index === activeScenario;
-          const finalValue = line.values[line.values.length - 1] ?? capital;
+          const inspectVal = line.values[inspectedMonth] ?? capital;
           const points = line.values.map((value, pointIndex) => ({ x: x(pointIndex), y: y(value) }));
           return (
             <g key={line.key}>
@@ -113,26 +169,34 @@ export const ScenarioFanChart: React.FC<ScenarioFanChartProps> = ({
                 d={linePath(points)}
                 fill="none"
                 stroke={line.color}
-                strokeWidth={active ? 2.5 : 1.5}
-                strokeOpacity={active ? 1 : 0.5}
+                strokeWidth={active ? 2.8 : 1.5}
+                strokeOpacity={active ? 1 : 0.48}
                 strokeDasharray={line.key === 'base' ? undefined : '5 4'}
+                strokeLinecap="round"
               />
-              <circle cx={x(safeMonths)} cy={y(finalValue)} r={active ? 3.5 : 2.5} fill={line.color} />
+              <circle
+                cx={x(inspectedMonth)}
+                cy={y(inspectVal)}
+                r={active ? 4.5 : 3}
+                fill={line.color}
+                stroke="var(--nx-bg-raised)"
+                strokeWidth={1.5}
+              />
             </g>
           );
         })}
       </svg>
 
-      <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]" style={{ color: 'var(--nx-text-secondary)' }}>
+      <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]" style={{ color: 'var(--nx-text-secondary)' }}>
         {series.map((line, index) => {
           const finalValue = line.values[line.values.length - 1] ?? capital;
           return (
             <span key={line.key} className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: line.color }} />
+              <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: line.color }} />
               <span>
                 {line.label} ({line.rate > 0 ? '+' : ''}
                 {line.rate}%) →{' '}
-                <strong className="tabular-nums" style={{ color: 'var(--nx-text-primary)' }}>
+                <strong className="tabular-nums font-mono" style={{ color: 'var(--nx-text-primary)' }}>
                   {fmt.format(finalValue)}
                 </strong>
               </span>

@@ -1,7 +1,14 @@
-AStrians Nexus (v0.1.0-mvp) — Instaladores Gráficos Cross-Platform
-====================================================================
+AStrians Nexus (v0.1.0-mvp) — Instaladores & Visualizador Local
+===================================================================
 
-1. NO WINDOWS 10 e WINDOWS 11 (64 bits):
+0. VISUALIZADOR LOCAL (SEM INSTALAR — 1 CLIQUE, NA RAIZ DO PROJETO):
+   - No Linux: duplo clique em "Abrir AStrians Nexus (Linux).desktop"
+     (ou corra "npm run open:local" / "./scripts/open-local-app.sh").
+     Abre diretamente o build local sem instalar nada no sistema.
+   - No Windows 10/11: duplo clique em "Abrir AStrians Nexus (Windows).vbs".
+     Abre diretamente a aplicação portátil (win-unpacked) sem terminal nem instalação.
+
+1. INSTALAR NO WINDOWS 10 e WINDOWS 11 (64 bits):
    - Opção principal (recomendada): abra a pasta "Windows" e faça duplo
      clique diretamente em "Instalar AStrians Nexus.exe".
    - Alternativa: duplo clique em "Instalar AStrians Nexus (Windows 10-11).vbs".
@@ -10,7 +17,7 @@ AStrians Nexus (v0.1.0-mvp) — Instaladores Gráficos Cross-Platform
      no Menu Iniciar / Ambiente de Trabalho e regista em "Aplicações Instaladas"
      (com suporte nativo a desinstalação).
 
-2. NO LINUX (Ubuntu, Zorin OS, Linux Mint, Debian, Fedora, Arch, etc.):
+2. INSTALAR NO LINUX (Ubuntu, Zorin OS, Linux Mint, Debian, Fedora, Arch, etc.):
    - Duplo clique em "Instalar AStrians Nexus (Linux).desktop"
      (ou abra diretamente Linux/AStrians-Nexus-0.1.0-mvp-x86_64.AppImage).
    - O assistente deteta a distribuição, sessão gráfica (X11/Wayland) e

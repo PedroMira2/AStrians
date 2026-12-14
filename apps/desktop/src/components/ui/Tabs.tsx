@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { SlidingIndicator } from '../motion/SlidingIndicator.js';
 
 export interface TabItem<T extends string> {
   id: T;
@@ -80,9 +81,9 @@ export function Tabs<T extends string>({
         ref={listRef}
         role="tablist"
         aria-label={ariaLabel}
-        className="flex flex-nowrap sm:flex-wrap gap-1 border-b overflow-x-auto"
-        style={{ borderColor: 'var(--nx-border)' }}
+        className="relative nx-pill-track flex flex-nowrap sm:flex-wrap gap-1 overflow-x-auto"
       >
+        <SlidingIndicator containerRef={listRef} activeKey={activeId} />
         {items.map((item, idx) => {
           const Icon = item.icon;
           const selected = item.id === activeId;
@@ -95,24 +96,29 @@ export function Tabs<T extends string>({
               id={`${idPrefix}-tab-${item.id}`}
               role="tab"
               type="button"
+              data-nx-active={selected ? 'true' : undefined}
               aria-selected={selected}
               aria-controls={`${idPrefix}-panel-${item.id}`}
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(item.id)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
               style={{
-                color: selected ? 'var(--nx-accent-fg)' : 'var(--nx-text-secondary)',
-                borderBottomColor: selected ? 'var(--nx-accent-fg)' : 'transparent',
+                color: selected ? 'var(--nx-text-primary)' : 'var(--nx-text-secondary)',
               }}
-              className="px-3 py-2 min-h-[40px] shrink-0 whitespace-nowrap text-xs sm:text-sm font-medium border-b-2 -mb-px flex items-center gap-1.5 hover:text-[color:var(--nx-text-primary)] transition-colors"
+              className="relative z-10 px-3 py-1.5 min-h-[34px] shrink-0 whitespace-nowrap text-xs font-medium flex items-center gap-1.5 transition-colors rounded-[var(--nx-radius-sm)]"
             >
-              {Icon && <Icon className="w-3.5 h-3.5" aria-hidden="true" />}
+              {Icon && (
+                <Icon
+                  className="w-3.5 h-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+              )}
               <span>{item.label}</span>
               {typeof item.count === 'number' && (
                 <span
-                  className="px-1.5 py-0.5 rounded text-[10px] tabular-nums"
+                  className="px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums leading-none"
                   style={{
-                    backgroundColor: selected ? 'var(--nx-accent-soft)' : 'var(--nx-bg-subtle)',
+                    backgroundColor: selected ? 'var(--nx-accent-soft)' : 'var(--nx-bg-surface)',
                     color: selected ? 'var(--nx-accent-fg)' : 'var(--nx-text-muted)',
                   }}
                 >
@@ -125,15 +131,12 @@ export function Tabs<T extends string>({
       </div>
 
       {canScrollLeft && (
-        <div
-          className="absolute inset-y-0 left-0 w-8 flex items-center justify-start pointer-events-none"
-          style={{ background: 'linear-gradient(to right, var(--nx-bg-canvas), transparent)' }}
-        >
+        <div className="absolute inset-y-0 left-0 w-8 flex items-center justify-start pointer-events-none nx-scroll-fade-l rounded-l-[var(--nx-radius-md)]">
           <button
             type="button"
             tabIndex={-1}
             onClick={() => scrollBy(-180)}
-            className="pointer-events-auto p-0.5 rounded-md hover:bg-[color:var(--nx-bg-hover)]"
+            className="pointer-events-auto p-1 rounded-[var(--nx-radius-xs)] nx-hover-row"
             style={{ color: 'var(--nx-text-muted)' }}
             aria-label="Deslocar separadores para a esquerda"
           >
@@ -143,15 +146,12 @@ export function Tabs<T extends string>({
       )}
 
       {canScrollRight && (
-        <div
-          className="absolute inset-y-0 right-0 w-8 flex items-center justify-end pointer-events-none"
-          style={{ background: 'linear-gradient(to left, var(--nx-bg-canvas), transparent)' }}
-        >
+        <div className="absolute inset-y-0 right-0 w-8 flex items-center justify-end pointer-events-none nx-scroll-fade-r rounded-r-[var(--nx-radius-md)]">
           <button
             type="button"
             tabIndex={-1}
             onClick={() => scrollBy(180)}
-            className="pointer-events-auto p-0.5 rounded-md hover:bg-[color:var(--nx-bg-hover)]"
+            className="pointer-events-auto p-1 rounded-[var(--nx-radius-xs)] nx-hover-row"
             style={{ color: 'var(--nx-text-muted)' }}
             aria-label="Deslocar separadores para a direita"
           >

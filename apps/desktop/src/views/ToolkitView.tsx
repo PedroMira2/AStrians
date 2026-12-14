@@ -9,6 +9,7 @@ import {
   Play,
   RefreshCw,
   Search,
+  Terminal,
   Wrench,
 } from 'lucide-react';
 import type {
@@ -32,17 +33,20 @@ import {
   type TabItem,
   useToast,
 } from '../components/ui/index.js';
+import { RadialGauge } from '../components/charts/RadialGauge.js';
+import { StaggerGroup } from '../components/motion/StaggerGroup.js';
+import { TiltSurface } from '../components/motion/TiltSurface.js';
 
 type ToolkitSubTab = 'actions' | 'health' | 'disks-net' | 'inventory';
 
-const MAINTENANCE_ACTIONS: Array<{ id: string; label: string; description: string }> = [
-  { id: 'cleanup-caches', label: 'Limpeza de Caches', description: 'Remove ficheiros temporários e caches seguros de navegadores.' },
-  { id: 'clear-icon-thumb', label: 'Miniaturas & Ícones', description: 'Limpa cache de thumbnails do ambiente gráfico.' },
-  { id: 'flush-dns', label: 'Flush Cache DNS', description: 'Reinicia resolução DNS local (systemd-resolved / ipconfig).' },
-  { id: 'optimize-disk', label: 'Estado TRIM / Discos', description: 'Verifica capacidade DISCARD/TRIM e saúde dos volumes.' },
-  { id: 'repair-packages-check', label: 'Auditoria de Pacotes', description: 'Executa verificação dpkg --audit (Linux) ou DISM CheckHealth (Win).' },
-  { id: 'privacy-telemetry-audit', label: 'Auditoria Privacidade', description: 'Inspeciona entradas de arranque e serviços de telemetria.' },
-  { id: 'export-html-report', label: 'Exportar Relatório HTML', description: 'Gera relatório completo em Downloads/Nexus_Relatorios.' },
+const MAINTENANCE_ACTIONS: Array<{ id: string; code: string; label: string; description: string }> = [
+  { id: 'cleanup-caches', code: '01', label: 'Limpeza de Caches', description: 'Remove ficheiros temporários e caches seguros de navegadores.' },
+  { id: 'clear-icon-thumb', code: '02', label: 'Miniaturas & Ícones', description: 'Limpa cache de thumbnails do ambiente gráfico.' },
+  { id: 'flush-dns', code: '03', label: 'Flush Cache DNS', description: 'Reinicia resolução DNS local (systemd-resolved / ipconfig).' },
+  { id: 'optimize-disk', code: '04', label: 'Estado TRIM / Discos', description: 'Verifica capacidade DISCARD/TRIM e saúde dos volumes.' },
+  { id: 'repair-packages-check', code: '05', label: 'Auditoria de Pacotes', description: 'Executa verificação dpkg --audit (Linux) ou DISM CheckHealth (Win).' },
+  { id: 'privacy-telemetry-audit', code: '06', label: 'Auditoria Privacidade', description: 'Inspeciona entradas de arranque e serviços de telemetria.' },
+  { id: 'export-html-report', code: '07', label: 'Exportar Relatório HTML', description: 'Gera relatório completo em Downloads/Nexus_Relatorios.' },
 ];
 
 export const ToolkitView: React.FC = () => {
@@ -94,7 +98,7 @@ export const ToolkitView: React.FC = () => {
   const handleRunAction = async (actionId: string) => {
     if (runningAction) return;
     setRunningAction(actionId);
-        try {
+    try {
       const res = await window.nexus.toolkitRun(actionId);
       setActionResult(res);
       await loadHealthAndDisks();
@@ -117,6 +121,11 @@ export const ToolkitView: React.FC = () => {
     return drivers.filter((d) => d.name.toLowerCase().includes(q) || d.description.toLowerCase().includes(q));
   }, [drivers, invQuery]);
 
+  const maxProcMem = useMemo(
+    () => Math.max(1, ...(health?.topProcesses.map((p) => p.memMb) ?? [1])),
+    [health]
+  );
+
   const tabs: TabItem<ToolkitSubTab>[] = [
     { id: 'actions', label: 'Ações & Manutenção', icon: Wrench },
     { id: 'health', label: 'Saúde, Bateria & Processos', icon: Activity },
@@ -127,8 +136,10 @@ export const ToolkitView: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Bancada de Hardware & Diagnóstico"
+        icon={<Wrench className="w-4 h-4" />}
         title="Canivete Suíço Pro"
-        description="Suite completa de diagnóstico, otimização de discos, fluidez de rede, inventário de software/drivers e manutenção automatizada para Linux e Windows."
+        description="Suite de diagnóstico de hardware, otimização de discos NVMe/SMART, fluidez de rede, inventário de software e manutenção automatizada."
         actions={
           <Button
             variant="primary"
@@ -141,7 +152,6 @@ export const ToolkitView: React.FC = () => {
           </Button>
         }
       />
-
 
       <Tabs
         items={tabs}
@@ -156,20 +166,26 @@ export const ToolkitView: React.FC = () => {
           id="nx-tk-panel-actions"
           role="tabpanel"
           aria-labelledby="nx-tk-tab-actions"
-          className="space-y-4"
+          className="space-y-5"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <StaggerGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {MAINTENANCE_ACTIONS.map((item) => (
-              <div key={item.id} className="nx-surface p-4 flex flex-col justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold" style={{ color: 'var(--nx-text-primary)' }}>
+              <TiltSurface key={item.id} className="nx-raised p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="nx-kicker">Módulo</span>
+                    <span className="font-mono text-xs font-semibold" style={{ color: 'var(--nx-accent-fg)' }}>
+                      {item.code}
+                    </span>
+                  </div>
+                  <div className="text-sm font-semibold nx-display" style={{ color: 'var(--nx-text-primary)' }}>
                     {item.label}
                   </div>
-                  <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--nx-text-secondary)' }}>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--nx-text-secondary)' }}>
                     {item.description}
                   </p>
                 </div>
-                <div>
+                <div className="pt-2 border-t flex justify-end" style={{ borderColor: 'var(--nx-border)' }}>
                   <Button
                     size="sm"
                     variant="secondary"
@@ -177,25 +193,35 @@ export const ToolkitView: React.FC = () => {
                     disabled={runningAction !== null && runningAction !== item.id}
                     onClick={() => void handleRunAction(item.id)}
                   >
-                    Executar
+                    <Play className="w-3 h-3" aria-hidden="true" />
+                    <span>Executar</span>
                   </Button>
                 </div>
-              </div>
+              </TiltSurface>
             ))}
-          </div>
+          </StaggerGroup>
 
           {actionResult && (
-            <section className="nx-terminal p-4 space-y-2" aria-label="Consola do Canivete Suíço">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold font-sans">{actionResult.title}</span>
-                <span className="tabular-nums opacity-75">{actionResult.durationMs} ms</span>
+            <section className="nx-terminal overflow-hidden" aria-label="Consola do Canivete Suíço">
+              <div
+                className="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs font-sans"
+                style={{ borderColor: 'rgba(255,255,255,0.08)' }}
+              >
+                <span className="flex items-center gap-2 font-semibold">
+                  <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--nx-accent-fg)' }} aria-hidden="true" />
+                  <span>{actionResult.title}</span>
+                </span>
+                <Badge tone="neutral">{actionResult.durationMs} ms</Badge>
               </div>
-              <pre className="text-xs max-h-60 overflow-y-auto whitespace-pre-wrap">
+              <pre className="p-4 text-xs max-h-60 overflow-y-auto whitespace-pre-wrap leading-relaxed">
                 {actionResult.logs.join('\n')}
               </pre>
               {actionResult.reportPath && (
-                <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-sans">
-                  <span className="truncate font-mono">{actionResult.reportPath}</span>
+                <div
+                  className="px-4 py-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs font-sans"
+                  style={{ borderColor: 'rgba(255,255,255,0.08)' }}
+                >
+                  <span className="truncate font-mono opacity-85">{actionResult.reportPath}</span>
                   <Button
                     size="sm"
                     variant="secondary"
@@ -229,60 +255,85 @@ export const ToolkitView: React.FC = () => {
 
           {health && (
             <>
-              <div className="nx-surface grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[color:var(--nx-border)]">
-                <div className="p-4 space-y-1.5">
-                  <div className="nx-kicker flex items-center gap-1.5">
-                    <Cpu className="w-3.5 h-3.5" aria-hidden="true" /> CPU
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="nx-raised p-4 flex items-center gap-4">
+                  <RadialGauge
+                    value={health.cpuPercent}
+                    size={58}
+                    strokeWidth={5}
+                    tone={health.cpuPercent > 85 ? 'danger' : 'accent'}
+                    label="Carga de CPU"
+                    centerLabel={<Cpu className="w-4 h-4" style={{ color: 'var(--nx-accent-fg)' }} aria-hidden="true" />}
+                  />
+                  <div>
+                    <div className="nx-kicker">CPU</div>
+                    <div className="font-semibold nx-kpi text-2xl">{health.cpuPercent}%</div>
                   </div>
-                  <div className="font-semibold nx-kpi">{health.cpuPercent}%</div>
-                  <MeterBar value={health.cpuPercent} label="Carga de CPU" />
                 </div>
-                <div className="p-4 space-y-1.5">
-                  <div className="nx-kicker">Memória RAM</div>
-                  <div className="font-semibold nx-kpi">{health.ramUsedPercent}%</div>
-                  <MeterBar value={health.ramUsedPercent} tone="info" label="Uso de RAM" />
-                  <div className="text-xs tabular-nums" style={{ color: 'var(--nx-text-muted)' }}>
-                    {health.freeMemGb} GB livres / {health.totalMemGb} GB
+
+                <div className="nx-raised p-4 flex items-center gap-4">
+                  <RadialGauge
+                    value={health.ramUsedPercent}
+                    size={58}
+                    strokeWidth={5}
+                    tone="info"
+                    label="Uso de RAM"
+                    centerLabel={<span className="text-[10px] font-mono font-semibold">{health.totalMemGb}G</span>}
+                  />
+                  <div className="min-w-0">
+                    <div className="nx-kicker">Memória RAM</div>
+                    <div className="font-semibold nx-kpi text-2xl">{health.ramUsedPercent}%</div>
+                    <div className="text-[11px] tabular-nums truncate" style={{ color: 'var(--nx-text-muted)' }}>
+                      {health.freeMemGb} GB livres / {health.totalMemGb} GB
+                    </div>
                   </div>
                 </div>
-                <div className="p-4 space-y-1">
+
+                <div className="nx-raised p-4 space-y-1.5">
                   <div className="nx-kicker flex items-center gap-1.5">
                     <Battery className="w-3.5 h-3.5" aria-hidden="true" /> Bateria & Sessão
                   </div>
-                  <div className="font-semibold nx-kpi">
+                  <div className="font-semibold nx-kpi text-2xl">
                     {health.battery.present ? `${health.battery.percent ?? '--'}%` : `${health.uptimeHours}h`}
                   </div>
-                  <div className="text-xs" style={{ color: 'var(--nx-text-muted)' }}>
+                  <div className="text-[11px] truncate" style={{ color: 'var(--nx-text-muted)' }}>
                     {health.battery.present
                       ? `${health.battery.status ?? 'Ativa'} • Uptime ${health.uptimeHours}h`
-                      : `Sem bateria (Desktop/AC) • ${health.hostname}`}
+                      : `Alimentação AC • ${health.hostname}`}
                   </div>
                 </div>
-                <div className="p-4 space-y-1">
+
+                <div className="nx-raised p-4 space-y-2">
                   <div className="nx-kicker">Sistema & Updates</div>
-                  <div className="font-semibold nx-kpi">{health.pendingUpdatesCount} pendentes</div>
-                  <div className="pt-0.5">
-                    <Badge tone={health.pendingReboot ? 'warning' : 'success'}>
-                      {health.pendingReboot ? 'Reinício pendente' : 'Sem reinício pendente'}
-                    </Badge>
-                  </div>
+                  <div className="font-semibold nx-kpi text-2xl">{health.pendingUpdatesCount} pendentes</div>
+                  <Badge tone={health.pendingReboot ? 'warning' : 'success'}>
+                    {health.pendingReboot ? 'Reinício pendente' : 'Sem reinício pendente'}
+                  </Badge>
                 </div>
               </div>
 
               <Panel title="Processos com Maior Consumo de Memória" titleId="nx-tk-procs" flush>
                 <div className="divide-y divide-[color:var(--nx-border)] text-xs tabular-nums">
-                  {health.topProcesses.map((p) => (
-                    <div key={p.pid} className="px-4 py-2.5 flex items-center justify-between gap-4">
-                      <div className="min-w-0 flex items-center gap-2">
-                        <span className="font-mono text-[color:var(--nx-text-muted)] w-14 shrink-0">PID {p.pid}</span>
-                        <span className="font-medium truncate">{p.name}</span>
+                  {health.topProcesses.map((p) => {
+                    const ratio = Math.max(4, Math.min(100, (p.memMb / maxProcMem) * 100));
+                    return (
+                      <div key={p.pid} className="px-5 py-3 flex items-center justify-between gap-4 nx-hover-row">
+                        <div className="min-w-0 flex items-center gap-3 flex-1">
+                          <span className="font-mono text-[color:var(--nx-text-muted)] w-16 shrink-0">PID {p.pid}</span>
+                          <span className="font-medium text-[13px] truncate">{p.name}</span>
+                        </div>
+                        <div className="hidden sm:block w-36 shrink-0">
+                          <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--nx-bg-subtle)' }}>
+                            <div className="h-full rounded-full" style={{ width: `${ratio}%`, backgroundColor: 'var(--nx-info)' }} />
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4 shrink-0">
+                          <span className="font-mono" style={{ color: 'var(--nx-text-muted)' }}>CPU {p.cpu}</span>
+                          <strong className="font-mono w-20 text-right">{p.memMb} MB</strong>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-4 shrink-0">
-                        <span style={{ color: 'var(--nx-text-muted)' }}>CPU {p.cpu}</span>
-                        <strong className="w-20 text-right">{p.memMb} MB</strong>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </Panel>
             </>
@@ -309,28 +360,27 @@ export const ToolkitView: React.FC = () => {
             {disks.length === 0 ? (
               <EmptyState title="Sem volumes detetados" description="Clique em Atualizar Telemetria para reler discos locais." />
             ) : (
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {disks.map((d) => (
-                  <div key={`${d.device}_${d.mount}`} className="space-y-1.5 text-xs">
+                  <div key={`${d.device}_${d.mount}`} className="nx-raised p-4 space-y-2.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <strong className="font-mono">{d.mount}</strong>{' '}
-                        <span style={{ color: 'var(--nx-text-muted)' }}>
-                          ({d.device} • {d.model})
-                        </span>
+                        <strong className="font-mono text-sm">{d.mount}</strong>
+                        <div className="text-[11px] mt-0.5" style={{ color: 'var(--nx-text-muted)' }}>
+                          {d.device} • {d.model}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 tabular-nums">
-                        <span>
-                          {d.usedLabel} / {d.sizeLabel} ({d.availLabel} livre)
-                        </span>
-                        <Badge tone={d.usePercent > 90 ? 'danger' : 'success'}>{d.smartStatus}</Badge>
-                      </div>
+                      <Badge tone={d.usePercent > 90 ? 'danger' : 'success'}>{d.smartStatus}</Badge>
                     </div>
                     <MeterBar
                       value={d.usePercent}
                       tone={d.usePercent > 90 ? 'danger' : d.usePercent > 75 ? 'warning' : 'accent'}
                       label={`Utilização de disco em ${d.mount}`}
                     />
+                    <div className="flex justify-between tabular-nums font-mono text-[11px]" style={{ color: 'var(--nx-text-secondary)' }}>
+                      <span>{d.usedLabel} / {d.sizeLabel}</span>
+                      <span>{d.availLabel} livre ({d.usePercent}%)</span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -348,32 +398,32 @@ export const ToolkitView: React.FC = () => {
             }
           >
             {netDiag ? (
-              <div className="space-y-3 text-xs">
+              <div className="space-y-4 text-xs">
                 <Notice tone={netDiag.dnsOk ? 'success' : 'warning'}>{netDiag.summary}</Notice>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
-                  <div>
+                  <div className="nx-subtle p-3">
                     <span className="nx-kicker block">Gateway</span>
-                    <strong>{netDiag.gateway}</strong>
+                    <strong className="font-mono text-sm mt-0.5 block">{netDiag.gateway}</strong>
                   </div>
-                  <div>
+                  <div className="nx-subtle p-3">
                     <span className="nx-kicker block">IP Principal</span>
-                    <strong>{netDiag.localIp}</strong>
+                    <strong className="font-mono text-sm mt-0.5 block">{netDiag.localIp}</strong>
                   </div>
-                  <div>
+                  <div className="nx-subtle p-3">
                     <span className="nx-kicker block">Latência HTTPS</span>
-                    <strong>{netDiag.latencyMs !== null ? `${netDiag.latencyMs} ms` : 'Sem resposta'}</strong>
+                    <strong className="font-mono text-sm mt-0.5 block">{netDiag.latencyMs !== null ? `${netDiag.latencyMs} ms` : 'Sem resposta'}</strong>
                   </div>
-                  <div>
+                  <div className="nx-subtle p-3">
                     <span className="nx-kicker block">Portas Expostas</span>
-                    <strong>{netDiag.openPortsCount}</strong>
+                    <strong className="font-mono text-sm mt-0.5 block">{netDiag.openPortsCount}</strong>
                   </div>
                 </div>
                 {netDiag.interfaces.length > 0 && (
-                  <div className="pt-2 border-t border-[color:var(--nx-border)] space-y-1 font-mono">
+                  <div className="pt-3 border-t border-[color:var(--nx-border)] space-y-1.5 font-mono">
                     {netDiag.interfaces.map((iface) => (
-                      <div key={`${iface.name}_${iface.address}`} className="flex justify-between">
-                        <span>{iface.name}</span>
-                        <span>
+                      <div key={`${iface.name}_${iface.address}`} className="flex justify-between py-1">
+                        <span className="font-semibold">{iface.name}</span>
+                        <span style={{ color: 'var(--nx-text-secondary)' }}>
                           {iface.address} ({iface.mac})
                         </span>
                       </div>
@@ -423,30 +473,30 @@ export const ToolkitView: React.FC = () => {
           <div className="nx-surface overflow-hidden divide-y divide-[color:var(--nx-border)] max-h-[28rem] overflow-y-auto text-xs">
             {invMode === 'programs' ? (
               filteredPrograms.length === 0 ? (
-                <div className="p-4">
+                <div className="p-5">
                   <EmptyState title="Nenhum programa encontrado" description="Altere o filtro acima ou atualize o inventário." />
                 </div>
               ) : (
                 filteredPrograms.map((p, idx) => (
-                  <div key={`${p.name}_${idx}`} className="px-4 py-2.5 flex items-center justify-between gap-4">
+                  <div key={`${p.name}_${idx}`} className="px-5 py-3 flex items-center justify-between gap-4 nx-hover-row">
                     <div className="min-w-0">
-                      <div className="font-medium truncate">{p.name}</div>
-                      <div className="font-mono text-[color:var(--nx-text-muted)] truncate">{p.version}</div>
+                      <div className="font-medium text-[13px] truncate">{p.name}</div>
+                      <div className="font-mono text-[color:var(--nx-text-muted)] truncate mt-0.5">{p.version}</div>
                     </div>
                     <Badge tone="neutral">{p.source}</Badge>
                   </div>
                 ))
               )
             ) : filteredDrivers.length === 0 ? (
-              <div className="p-4">
+              <div className="p-5">
                 <EmptyState title="Nenhum módulo ou driver listado" description="Verifique permissões de leitura do sistema." />
               </div>
             ) : (
               filteredDrivers.map((d, idx) => (
-                <div key={`${d.name}_${idx}`} className="px-4 py-2.5 flex items-center justify-between gap-4">
+                <div key={`${d.name}_${idx}`} className="px-5 py-3 flex items-center justify-between gap-4 nx-hover-row">
                   <div className="min-w-0">
-                    <div className="font-mono font-medium truncate">{d.name}</div>
-                    <div className="text-[color:var(--nx-text-muted)] truncate">{d.description}</div>
+                    <div className="font-mono font-medium text-[13px] truncate">{d.name}</div>
+                    <div className="text-[color:var(--nx-text-muted)] truncate mt-0.5">{d.description}</div>
                   </div>
                   <Badge tone="success">{d.state}</Badge>
                 </div>

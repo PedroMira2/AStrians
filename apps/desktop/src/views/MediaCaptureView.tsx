@@ -24,7 +24,6 @@ import {
   ConfirmDialog,
   EmptyState,
   MeterBar,
-  Notice,
   PageHeader,
   Panel,
   useToast,
@@ -76,7 +75,6 @@ export const MediaCaptureView: React.FC = () => {
   const [mergeVideoPath, setMergeVideoPath] = useState('');
   const [mergeAudioPath, setMergeAudioPath] = useState('');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
-  const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'error'; text: string } | null>(null);
   const mountedRef = useRef(true);
   const taskEventSeqRef = useRef(0);
 
@@ -117,7 +115,7 @@ export const MediaCaptureView: React.FC = () => {
         );
       }
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -198,7 +196,7 @@ export const MediaCaptureView: React.FC = () => {
 
   const handleCapture = async () => {
     setBusy(true);
-        try {
+    try {
       const res = await window.nexus.mediaCapturePage(buildDownloadOptions());
       if (!mountedRef.current) return;
       if (res.ok) {
@@ -237,7 +235,7 @@ export const MediaCaptureView: React.FC = () => {
     e.preventDefault();
     if (!directUrl.trim() || isBusy) return;
     setBusy(true);
-        try {
+    try {
       const rec = await window.nexus.mediaDownloadUrl(directUrl.trim(), buildDownloadOptions());
       if (!mountedRef.current) return;
       setDirectUrl('');
@@ -270,7 +268,7 @@ export const MediaCaptureView: React.FC = () => {
       ffmpegMode === 'mp3' || ffmpegMode === 'm4a' || ffmpegMode === 'wav' ? ffmpegMode : 'mp3';
     setBusy(true);
     setFfmpegBusyId(capture.id);
-        try {
+    try {
       const res = await window.nexus.mediaExtractAudio(capture.destinationDir, format);
       if (!mountedRef.current) return;
       toast({
@@ -299,7 +297,7 @@ export const MediaCaptureView: React.FC = () => {
   const handleMergeStreams = async () => {
     if (!ffmpegOk || isBusy || !mergeVideoPath || !mergeAudioPath) return;
     setBusy(true);
-        try {
+    try {
       const res = await window.nexus.mediaMergeStreams(mergeVideoPath, mergeAudioPath);
       if (!mountedRef.current) return;
       toast({
@@ -354,95 +352,121 @@ export const MediaCaptureView: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Captura Forense & Processamento A/V"
+        icon={<Camera className="w-4 h-4" />}
         title="Media Capture (CAPFACE Isolado)"
-        description="Navegador isolado com partição própria, extração direta de URLs, organização local em resolução original e relatório forense HTML."
+        description="Navegador isolado com partição própria, extração direta de URLs, organização em resolução original e muxing FFmpeg."
         actions={
-          <Badge tone={ffmpegOk ? 'success' : 'neutral'}>
-            FFmpeg no sistema: {ffmpegOk ? 'Disponível' : 'Não instalado'}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={ffmpegOk ? 'success' : 'neutral'}>
+              FFmpeg no sistema: {ffmpegOk ? 'Disponível' : 'Não instalado'}
+            </Badge>
+            <Button variant="secondary" size="sm" onClick={() => void handleExportReport()}>
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Relatório HTML</span>
+            </Button>
+          </div>
         }
       />
 
-      <div className="nx-surface p-4 space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" onClick={() => void handleOpenBrowser()}>
-            <Globe className="w-4 h-4 text-[color:var(--nx-accent-fg)]" aria-hidden="true" />
-            <span>Abrir Navegador Isolado</span>
-          </Button>
-
-          <Button variant="primary" loading={isBusy} onClick={() => void handleCapture()}>
-            <Camera className="w-4 h-4" aria-hidden="true" />
-            <span>{isBusy ? 'A extrair...' : 'Capturar Publicação Aberta'}</span>
-          </Button>
-
-          {isBusy && (
-            <Button
-              variant="danger"
-              disabled={canceling}
-              loading={canceling}
-              aria-label="Cancelar captura de media em curso"
-              onClick={() => void handleCancel()}
-            >
-              <Square className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{canceling ? 'A cancelar...' : 'Cancelar'}</span>
+      {/* Dual-Column Acquisition Pods */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="nx-raised p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-1">
+            <div className="nx-kicker">Sessão Sandboxed</div>
+            <h2 className="text-sm font-semibold nx-display">Navegador Isolado CAPFACE</h2>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--nx-text-secondary)' }}>
+              Partição efémera isolada da sua sessão principal para capturar imagens e fluxos de vídeo na resolução máxima.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button variant="secondary" onClick={() => void handleOpenBrowser()}>
+              <Globe className="w-4 h-4 text-[color:var(--nx-accent-fg)]" aria-hidden="true" />
+              <span>Abrir Navegador Isolado</span>
             </Button>
-          )}
-
-          <Button variant="secondary" onClick={() => void handleExportReport()}>
-            <FileText className="w-4 h-4" aria-hidden="true" />
-            <span>Exportar Relatório HTML</span>
-          </Button>
-        </div>
-
-        <form onSubmit={handleDirectDownload} className="pt-3 border-t border-[color:var(--nx-border)] flex flex-col sm:flex-row gap-2">
-          <label htmlFor="nx-media-direct-url" className="sr-only">
-            URL pública direta de imagem, vídeo ou página web
-          </label>
-          <input
-            id="nx-media-direct-url"
-            value={directUrl}
-            onChange={(e) => setDirectUrl(e.target.value)}
-            placeholder="https://... (extração direta sem abrir navegador)"
-            className="nx-input flex-1 min-w-0 font-mono text-xs"
-          />
-          <Button type="submit" variant="secondary" loading={isBusy} disabled={!directUrl.trim()}>
-            <Link2 className="w-4 h-4" aria-hidden="true" />
-            <span>Descarregar URL</span>
-          </Button>
-        </form>
-
-        <div className="pt-3 border-t border-[color:var(--nx-border)] space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <label
-                htmlFor="nx-media-ffmpeg-mode"
-                className="text-xs font-medium text-[color:var(--nx-text-secondary)] shrink-0"
+            <Button variant="primary" loading={isBusy} onClick={() => void handleCapture()}>
+              <Camera className="w-4 h-4" aria-hidden="true" />
+              <span>{isBusy ? 'A extrair...' : 'Capturar Publicação Aberta'}</span>
+            </Button>
+            {isBusy && (
+              <Button
+                variant="danger"
+                disabled={canceling}
+                loading={canceling}
+                aria-label="Cancelar captura de media em curso"
+                onClick={() => void handleCancel()}
               >
-                Pós-processamento FFmpeg:
-              </label>
-              <select
-                id="nx-media-ffmpeg-mode"
-                aria-label="Modo de pós-processamento FFmpeg"
-                value={ffmpegMode}
-                disabled={!ffmpegOk || isBusy}
-                onChange={(e) => setFfmpegMode(e.target.value as FfmpegPostMode)}
-                className="nx-input w-auto text-xs"
-              >
-                <option value="none">Original (sem conversão)</option>
-                <option value="mp3">Extrair áudio (MP3)</option>
-                <option value="m4a">Extrair áudio (M4A/AAC)</option>
-                <option value="wav">Extrair áudio (WAV)</option>
-                <option value="remux-mp4">Remux / Unificar MP4</option>
-              </select>
-            </div>
-            {!ffmpegOk && (
-              <span className="text-xs text-[color:var(--nx-text-muted)]">
-                Instale o ffmpeg no PATH do sistema para extrair áudio, remuxar ou fundir vídeo + áudio.
-              </span>
+                <Square className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{canceling ? 'A cancelar...' : 'Cancelar'}</span>
+              </Button>
             )}
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr_auto] gap-2 items-center">
+        <form onSubmit={handleDirectDownload} className="nx-raised p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-1">
+            <div className="nx-kicker">Aquisição Direta</div>
+            <h2 className="text-sm font-semibold nx-display">Extração por URL Pública</h2>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--nx-text-secondary)' }}>
+              Cole uma URL direta de imagem, vídeo ou publicação para descarregar e catalogar no SQLite local.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <label htmlFor="nx-media-direct-url" className="sr-only">
+              URL pública direta de imagem, vídeo ou página web
+            </label>
+            <input
+              id="nx-media-direct-url"
+              value={directUrl}
+              onChange={(e) => setDirectUrl(e.target.value)}
+              placeholder="https://... (extração direta)"
+              className="nx-input flex-1 min-w-0 font-mono text-xs"
+            />
+            <Button type="submit" variant="primary" loading={isBusy} disabled={!directUrl.trim()}>
+              <Link2 className="w-4 h-4" aria-hidden="true" />
+              <span>Descarregar URL</span>
+            </Button>
+          </div>
+        </form>
+      </div>
+
+      {/* FFmpeg Post-Processing & Muxer Workbench */}
+      <Panel
+        title="Pós-Processamento FFmpeg & Fusão A/V"
+        titleId="nx-media-ffmpeg-title"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="nx-media-ffmpeg-mode"
+              className="text-xs font-medium text-[color:var(--nx-text-secondary)] shrink-0"
+            >
+              Modo pós-captura:
+            </label>
+            <select
+              id="nx-media-ffmpeg-mode"
+              aria-label="Modo de pós-processamento FFmpeg"
+              value={ffmpegMode}
+              disabled={!ffmpegOk || isBusy}
+              onChange={(e) => setFfmpegMode(e.target.value as FfmpegPostMode)}
+              className="nx-input py-1 w-auto text-xs"
+            >
+              <option value="none">Original (sem conversão)</option>
+              <option value="mp3">Extrair áudio (MP3)</option>
+              <option value="m4a">Extrair áudio (M4A/AAC)</option>
+              <option value="wav">Extrair áudio (WAV)</option>
+              <option value="remux-mp4">Remux / Unificar MP4</option>
+            </select>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {!ffmpegOk && (
+            <p className="text-xs text-[color:var(--nx-text-muted)]">
+              Instale o ffmpeg no PATH do sistema para extrair áudio, remuxar ou fundir vídeo + áudio.
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr_auto] gap-2.5 items-center">
             <div className="flex items-center gap-2 min-w-0">
               <label htmlFor="nx-media-merge-video" className="sr-only">
                 Ficheiro de vídeo para fusão FFmpeg
@@ -524,72 +548,74 @@ export const MediaCaptureView: React.FC = () => {
               <span>Fundir Vídeo + Áudio</span>
             </Button>
           </div>
-        </div>
 
-        {activeTask && (
-          <div className="pt-3 border-t border-[color:var(--nx-border)] space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium truncate text-[color:var(--nx-text-primary)]">
-                {activeTask.title}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="tabular-nums text-[color:var(--nx-text-secondary)]">
-                  {activeTask.progress}%
+          {activeTask && (
+            <div className="pt-3 border-t border-[color:var(--nx-border)] space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-medium truncate text-[color:var(--nx-text-primary)]">
+                  {activeTask.title}
                 </span>
-                <Badge tone={taskTone}>{taskStatusLabel}</Badge>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono tabular-nums text-[color:var(--nx-text-secondary)]">
+                    {activeTask.progress}%
+                  </span>
+                  <Badge tone={taskTone}>{taskStatusLabel}</Badge>
+                </div>
+              </div>
+              <MeterBar
+                value={activeTask.progress}
+                tone={taskTone}
+                label={`Progresso de ${activeTask.title}`}
+              />
+              <div className="text-xs truncate text-[color:var(--nx-text-muted)]">
+                {activeTask.message}
               </div>
             </div>
-            <MeterBar
-              value={activeTask.progress}
-              tone={taskTone}
-              label={`Progresso de ${activeTask.title}`}
-            />
-            <div className="text-xs truncate text-[color:var(--nx-text-muted)]">
-              {activeTask.message}
-            </div>
-          </div>
-        )}
-
-      </div>
+          )}
+        </div>
+      </Panel>
 
       <Panel
-        title="Histórico de Capturas"
+        title="Cofre de Capturas"
         titleId="nx-media-history-title"
         actions={
           <div className="flex items-center gap-2">
             <Badge tone="neutral">{captures.length} registo(s)</Badge>
             {captures.length > 0 && (
               <Button size="sm" variant="ghost" onClick={() => setConfirmClearOpen(true)}>
-                <Trash2 className="w-3.5 h-3.5 text-[color:var(--nx-danger)]" aria-hidden="true" />
+                <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--nx-danger)' }} aria-hidden="true" />
                 <span>Limpar Histórico</span>
               </Button>
             )}
           </div>
         }
+        flush
       >
         {captures.length === 0 ? (
-          <EmptyState
-            icon={<Camera className="w-5 h-5" />}
-            title="Nenhuma captura registada ainda"
-            description="Cole uma URL pública acima ou abra o navegador isolado para capturar media em resolução máxima."
-          />
+          <div className="p-5">
+            <EmptyState
+              icon={<Camera className="w-5 h-5" />}
+              title="Nenhuma captura registada ainda"
+              description="Cole uma URL pública acima ou abra o navegador isolado para capturar media em resolução máxima."
+            />
+          </div>
         ) : (
           <div className="divide-y divide-[color:var(--nx-border)]">
             {captures.map((c) => (
-              <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-4 text-xs first:pt-0 last:pb-0">
+              <div key={c.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 text-xs nx-hover-row">
                 <div className="min-w-0">
-                  <div className="font-medium flex items-center gap-1.5 text-[color:var(--nx-text-primary)]">
+                  <div className="font-medium flex items-center gap-2 text-[color:var(--nx-text-primary)]">
                     <Image className="w-3.5 h-3.5 text-[color:var(--nx-accent-fg)] shrink-0" aria-hidden="true" />
-                    <span className="truncate">{c.author}</span>
+                    <span className="truncate text-[13px]">{c.author}</span>
                   </div>
                   <div className="text-[color:var(--nx-text-muted)] font-mono truncate max-w-xl mt-0.5">
                     {c.destinationDir}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 tabular-nums text-[color:var(--nx-text-secondary)] shrink-0">
-                  <span className="mr-1">
+                  <Badge tone="neutral" className="font-mono">
                     {c.imageCount} img • {c.videoCount} vid
-                  </span>
+                  </Badge>
                   {c.videoCount > 0 && (
                     <Button
                       size="sm"
@@ -637,7 +663,7 @@ export const MediaCaptureView: React.FC = () => {
                       }
                     }}
                   >
-                    <Trash2 className="w-3.5 h-3.5 text-[color:var(--nx-danger)]" aria-hidden="true" />
+                    <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--nx-danger)' }} aria-hidden="true" />
                   </Button>
                 </div>
               </div>

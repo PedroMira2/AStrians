@@ -10,6 +10,7 @@ import {
   Play,
   RefreshCw,
   Search,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Upload,
@@ -22,12 +23,12 @@ import type {
   ScheduledJob,
   SyncStatus,
 } from '@nexus/contracts';
-import { Button } from '../components/ui/Button.js';
 import { Badge } from '../components/ui/Badge.js';
+import { Button } from '../components/ui/Button.js';
 import { Notice } from '../components/ui/Notice.js';
-import { useToast } from '../components/ui/ToastProvider.js';
-import { PageHeader, EmptyState } from '../components/ui/PageHeader.js';
+import { EmptyState, PageHeader } from '../components/ui/PageHeader.js';
 import { Tabs, type TabItem } from '../components/ui/Tabs.js';
+import { useToast } from '../components/ui/ToastProvider.js';
 import { formatDateTime } from '../lib/format.js';
 
 export type SettingsSubTab = 'vault' | 'modules' | 'scheduler' | 'migration';
@@ -180,11 +181,64 @@ export const SettingsView: React.FC<Props> = ({
     { id: 'migration', label: 'Migração & Sync', icon: Database },
   ];
 
+  const secretCards = [
+    {
+      keyName: 'GEMINI_API_KEY' as const,
+      inputId: 'nx-vault-gemini',
+      label: 'GEMINI_API_KEY',
+      subtitle: 'AI Gateway & RadarInvest',
+      value: geminiKey,
+      setValue: setGeminiKey,
+      placeholderConfigured: 'Configurada no cofre — introduza para substituir ou limpar',
+      placeholderEmpty: 'Introduzir chave API Google Gemini...',
+      saveLabel: 'Guardar Gemini',
+      primary: true,
+    },
+    {
+      keyName: 'ELEVENLABS_API_KEY' as const,
+      inputId: 'nx-vault-eleven',
+      label: 'ELEVENLABS_API_KEY',
+      subtitle: 'Opcional — Estúdio de Voz',
+      value: elevenKey,
+      setValue: setElevenKey,
+      placeholderConfigured: 'Configurada no cofre — introduza para substituir',
+      placeholderEmpty: 'Introduzir chave ElevenLabs...',
+      saveLabel: 'Guardar ElevenLabs',
+      primary: false,
+    },
+    {
+      keyName: 'HF_TOKEN' as const,
+      inputId: 'nx-vault-hf',
+      label: 'HF_TOKEN',
+      subtitle: 'Opcional — Hugging Face Voz',
+      value: hfToken,
+      setValue: setHfToken,
+      placeholderConfigured: 'Configurado no cofre — introduza para substituir',
+      placeholderEmpty: 'Introduzir token Hugging Face...',
+      saveLabel: 'Guardar HF',
+      primary: false,
+    },
+    {
+      keyName: 'GITHUB_UPDATE_TOKEN' as const,
+      inputId: 'nx-vault-github',
+      label: 'GITHUB_UPDATE_TOKEN',
+      subtitle: 'Opcional — Auto-Update Repositório Privado',
+      value: githubToken,
+      setValue: setGithubToken,
+      placeholderConfigured: 'Configurado no cofre — introduza para substituir',
+      placeholderEmpty: 'Token GitHub de leitura (releases)...',
+      saveLabel: 'Guardar GitHub',
+      primary: false,
+    },
+  ];
+
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-5xl">
       <PageHeader
+        eyebrow="Cofre Criptográfico & Arquitetura Modular"
+        icon={<Settings className="w-4 h-4" />}
         title="Definições, Cofre & Migração"
-        description="Arquitetura central de credenciais, provedores de IA, extensões modulares, agendador e sincronização cifrada."
+        description="Arquitetura central de credenciais no Keychain do SO, provedores de IA, extensões modulares e sincronização cifrada."
       />
 
       <Tabs
@@ -202,10 +256,10 @@ export const SettingsView: React.FC<Props> = ({
           aria-labelledby="nx-settings-tab-vault"
           className="space-y-4"
         >
-          <section className="nx-surface p-4 space-y-4" aria-labelledby="nx-section-vault">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-semibold text-sm">
-                <KeyRound className="w-4 h-4 text-[color:var(--nx-accent)]" aria-hidden="true" />
+          <section className="nx-surface p-5 space-y-5" aria-labelledby="nx-section-vault">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--nx-border)' }}>
+              <div className="flex items-center gap-2.5 font-semibold text-sm nx-display">
+                <KeyRound className="w-4 h-4 text-[color:var(--nx-accent-fg)]" aria-hidden="true" />
                 <h2 id="nx-section-vault">Cofre de Segredos (OS Keychain)</h2>
               </div>
               <Badge tone={vaultInfo.osEncryptionAvailable ? 'success' : 'warning'}>
@@ -220,133 +274,63 @@ export const SettingsView: React.FC<Props> = ({
 
             {vaultNotice && <Notice tone={vaultNotice.tone}>{vaultNotice.text}</Notice>}
 
-            <div className="space-y-3">
-              {!vaultInfo.osEncryptionAvailable && (
-                <Notice tone="warning">
-                  O cofre não consegue guardar chaves enquanto a criptografia do sistema operacional estiver
-                  indisponível. Chaves antigas sem criptografia não são carregadas. Ative o Keychain/libsecret e
-                  reinicie o app antes de guardar novos segredos.
-                </Notice>
-              )}
-              <div>
-                <label htmlFor="nx-vault-gemini" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
-                  GEMINI_API_KEY (AI Gateway & RadarInvest)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    id="nx-vault-gemini"
-                    type="password"
-                    value={geminiKey}
-                    onChange={(e) => setGeminiKey(e.target.value)}
-                    placeholder={
-                      vaultInfo.configuredKeys.includes('GEMINI_API_KEY')
-                        ? 'Configurada no cofre — introduza para substituir ou deixe vazio para limpar'
-                        : 'Introduzir chave API Google Gemini...'
-                    }
-                    className="nx-input flex-1 min-w-[240px]"
-                  />
-                  <Button
-                    variant="primary"
-                    loading={busyAction === 'GEMINI_API_KEY'}
-                    onClick={() => void handleSaveVaultKey('GEMINI_API_KEY', geminiKey, () => setGeminiKey(''), 'GEMINI_API_KEY')}
-                  >
-                    Guardar Gemini
-                  </Button>
-                </div>
-              </div>
+            {!vaultInfo.osEncryptionAvailable && (
+              <Notice tone="warning">
+                O cofre não consegue guardar chaves enquanto a criptografia do sistema operacional estiver
+                indisponível. Chaves antigas sem criptografia não são carregadas. Ative o Keychain/libsecret e
+                reinicie o app antes de guardar novos segredos.
+              </Notice>
+            )}
 
-              <div>
-                <label htmlFor="nx-vault-eleven" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
-                  ELEVENLABS_API_KEY (Opcional — Estúdio de Voz)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    id="nx-vault-eleven"
-                    type="password"
-                    value={elevenKey}
-                    onChange={(e) => setElevenKey(e.target.value)}
-                    placeholder={
-                      vaultInfo.configuredKeys.includes('ELEVENLABS_API_KEY')
-                        ? 'Configurada no cofre — introduza para substituir'
-                        : 'Introduzir chave ElevenLabs...'
-                    }
-                    className="nx-input flex-1 min-w-[240px]"
-                  />
-                  <Button
-                    variant="secondary"
-                    loading={busyAction === 'ELEVENLABS_API_KEY'}
-                    onClick={() => void handleSaveVaultKey('ELEVENLABS_API_KEY', elevenKey, () => setElevenKey(''), 'ELEVENLABS_API_KEY')}
-                  >
-                    Guardar ElevenLabs
-                  </Button>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="nx-vault-hf" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
-                  HF_TOKEN (Opcional — Hugging Face Voz)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    id="nx-vault-hf"
-                    type="password"
-                    value={hfToken}
-                    onChange={(e) => setHfToken(e.target.value)}
-                    placeholder={
-                      vaultInfo.configuredKeys.includes('HF_TOKEN')
-                        ? 'Configurado no cofre — introduza para substituir'
-                        : 'Introduzir token Hugging Face...'
-                    }
-                    className="nx-input flex-1 min-w-[240px]"
-                  />
-                  <Button
-                    variant="secondary"
-                    loading={busyAction === 'HF_TOKEN'}
-                    onClick={() => void handleSaveVaultKey('HF_TOKEN', hfToken, () => setHfToken(''), 'HF_TOKEN')}
-                  >
-                    Guardar HF
-                  </Button>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="nx-vault-github" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
-                  GITHUB_UPDATE_TOKEN (Opcional — Auto-Update de Repositório Privado)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    id="nx-vault-github"
-                    type="password"
-                    value={githubToken}
-                    onChange={(e) => setGithubToken(e.target.value)}
-                    placeholder={
-                      vaultInfo.configuredKeys.includes('GITHUB_UPDATE_TOKEN')
-                        ? 'Configurado no cofre — introduza para substituir'
-                        : 'Token GitHub de leitura (releases)...'
-                    }
-                    className="nx-input flex-1 min-w-[240px]"
-                  />
-                  <Button
-                    variant="secondary"
-                    loading={busyAction === 'GITHUB_UPDATE_TOKEN'}
-                    onClick={() =>
-                      void handleSaveVaultKey(
-                        'GITHUB_UPDATE_TOKEN',
-                        githubToken,
-                        () => setGithubToken(''),
-                        'GITHUB_UPDATE_TOKEN'
-                      )
-                    }
-                  >
-                    Guardar GitHub
-                  </Button>
-                </div>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {secretCards.map((card) => {
+                const configured = vaultInfo.configuredKeys.includes(card.keyName);
+                return (
+                  <div key={card.keyName} className="nx-raised p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor={card.inputId} className="text-xs font-mono font-semibold text-[color:var(--nx-text-primary)]">
+                        {card.label}
+                      </label>
+                      <Badge tone={configured ? 'success' : 'neutral'}>
+                        {configured ? 'Configurada' : 'Por definir'}
+                      </Badge>
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--nx-text-muted)' }}>
+                      {card.subtitle}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        id={card.inputId}
+                        type="password"
+                        value={card.value}
+                        onChange={(e) => card.setValue(e.target.value)}
+                        placeholder={configured ? card.placeholderConfigured : card.placeholderEmpty}
+                        className="nx-input flex-1 min-w-[180px] text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        variant={card.primary ? 'primary' : 'secondary'}
+                        loading={busyAction === card.keyName}
+                        onClick={() =>
+                          void handleSaveVaultKey(
+                            card.keyName,
+                            card.value,
+                            () => card.setValue(''),
+                            card.keyName
+                          )
+                        }
+                      >
+                        {card.saveLabel}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-[color:var(--nx-border)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-[color:var(--nx-border)]">
               <div>
-                <label htmlFor="nx-settings-ollama-url" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                <label htmlFor="nx-settings-ollama-url" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
                   URL Ollama Local
                 </label>
                 <input
@@ -357,7 +341,7 @@ export const SettingsView: React.FC<Props> = ({
                 />
               </div>
               <div>
-                <label htmlFor="nx-settings-ollama-model" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                <label htmlFor="nx-settings-ollama-model" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
                   Modelo Ollama
                 </label>
                 <input
@@ -368,7 +352,7 @@ export const SettingsView: React.FC<Props> = ({
                 />
               </div>
               <div>
-                <label htmlFor="nx-settings-gemini-model" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                <label htmlFor="nx-settings-gemini-model" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
                   Modelo Gemini
                 </label>
                 <input
@@ -379,7 +363,7 @@ export const SettingsView: React.FC<Props> = ({
                 />
               </div>
               <div>
-                <label htmlFor="nx-settings-theme" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+                <label htmlFor="nx-settings-theme" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
                   Tema Visual
                 </label>
                 <select
@@ -389,8 +373,8 @@ export const SettingsView: React.FC<Props> = ({
                   className="nx-input"
                 >
                   <option value="system">Seguir Sistema</option>
-                  <option value="dark">Escuro (Obsidian)</option>
-                  <option value="light">Claro (Mineral)</option>
+                  <option value="dark">Escuro (Astral Carbon)</option>
+                  <option value="light">Claro (Warm Titanium)</option>
                 </select>
               </div>
             </div>
@@ -405,10 +389,10 @@ export const SettingsView: React.FC<Props> = ({
           aria-labelledby="nx-settings-tab-modules"
           className="space-y-4"
         >
-          <section className="nx-surface p-4 space-y-4" aria-labelledby="nx-section-modules">
+          <section className="nx-surface p-5 space-y-4" aria-labelledby="nx-section-modules">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 font-semibold text-sm">
-                <Layers className="w-4 h-4 text-[color:var(--nx-accent)]" aria-hidden="true" />
+              <div className="flex items-center gap-2 font-semibold text-sm nx-display">
+                <Layers className="w-4 h-4 text-[color:var(--nx-accent-fg)]" aria-hidden="true" />
                 <h2 id="nx-section-modules">Módulos & Extensões Opcionais</h2>
               </div>
               <div className="relative">
@@ -421,7 +405,7 @@ export const SettingsView: React.FC<Props> = ({
                   value={moduleQuery}
                   onChange={(e) => setModuleQuery(e.target.value)}
                   placeholder="Filtrar módulo..."
-                  className="nx-input pl-8 py-1.5 text-xs w-52"
+                  className="nx-input pl-8 py-1.5 text-xs w-56"
                 />
               </div>
             </div>
@@ -433,17 +417,23 @@ export const SettingsView: React.FC<Props> = ({
                 description="Limpe o campo de pesquisa acima para visualizar todos os módulos do ecossistema."
               />
             ) : (
-              <div className="divide-y divide-[color:var(--nx-border)]">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {filteredModules.map((m) => (
-                  <div key={m.id} className="py-3 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium flex flex-wrap items-center gap-2">
+                  <div
+                    key={m.id}
+                    className="nx-raised p-4 flex items-start justify-between gap-4"
+                    style={{
+                      borderColor: m.enabled ? 'rgba(196, 60, 11, 0.22)' : 'var(--nx-border)',
+                    }}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-sm font-semibold nx-display flex flex-wrap items-center gap-2">
                         <span>{m.name}</span>
                         <Badge tone={m.optional ? 'neutral' : 'accent'}>
                           {m.optional ? 'Opcional' : 'Core'}
                         </Badge>
                       </div>
-                      <div className="text-xs text-[color:var(--nx-text-muted)] mt-0.5">{m.description}</div>
+                      <p className="text-xs leading-relaxed text-[color:var(--nx-text-muted)]">{m.description}</p>
                     </div>
                     <SwitchToggle
                       checked={m.enabled}
@@ -472,10 +462,9 @@ export const SettingsView: React.FC<Props> = ({
           aria-labelledby="nx-settings-tab-scheduler"
           className="space-y-4"
         >
-          {/* Alertas & Webhook Discord */}
-          <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-section-alerts">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2 font-semibold text-sm">
+          <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-section-alerts">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2 font-semibold text-sm nx-display">
                 <Bell className="w-4 h-4 text-[color:var(--nx-info)]" aria-hidden="true" />
                 <h2 id="nx-section-alerts">Alertas & Webhook Discord</h2>
               </div>
@@ -489,7 +478,7 @@ export const SettingsView: React.FC<Props> = ({
               </div>
             </div>
             <div>
-              <label htmlFor="nx-settings-discord" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+              <label htmlFor="nx-settings-discord" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
                 URL do Webhook Discord (opcional — envio de alertas de RadarInvest & Auditoria)
               </label>
               <input
@@ -503,9 +492,8 @@ export const SettingsView: React.FC<Props> = ({
             </div>
           </section>
 
-          {/* Agendador Central */}
-          <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-section-scheduler">
-            <div className="flex items-center gap-2 font-semibold text-sm">
+          <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-section-scheduler">
+            <div className="flex items-center gap-2 font-semibold text-sm nx-display">
               <Clock className="w-4 h-4 text-[color:var(--nx-warning)]" aria-hidden="true" />
               <h2 id="nx-section-scheduler">Agendador de Tarefas Recorrentes</h2>
             </div>
@@ -518,7 +506,7 @@ export const SettingsView: React.FC<Props> = ({
             ) : (
               <div className="divide-y divide-[color:var(--nx-border)]">
                 {jobs.map((job) => (
-                  <div key={job.id} className="py-3 flex flex-wrap items-center justify-between gap-4 text-xs">
+                  <div key={job.id} className="py-3.5 flex flex-wrap items-center justify-between gap-4 text-xs">
                     <div className="min-w-0">
                       <div className="font-medium text-sm text-[color:var(--nx-text)]">{job.name}</div>
                       <div className="text-[color:var(--nx-text-muted)] mt-0.5 tabular-nums">
@@ -542,7 +530,7 @@ export const SettingsView: React.FC<Props> = ({
                             [job.id]: Math.max(1, Number(e.target.value) || 1),
                           }))
                         }
-                        className="nx-input py-1 px-2 text-xs w-20 tabular-nums"
+                        className="nx-input py-1 px-2 text-xs w-20 font-mono tabular-nums"
                       />
                       <Button
                         size="sm"
@@ -595,10 +583,9 @@ export const SettingsView: React.FC<Props> = ({
           aria-labelledby="nx-settings-tab-migration"
           className="space-y-4"
         >
-          {/* Migração Legada */}
-          <section className="nx-surface p-4 space-y-3" aria-labelledby="nx-section-migration">
+          <section className="nx-surface p-5 space-y-3" aria-labelledby="nx-section-migration">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 font-semibold text-sm">
+              <div className="flex items-center gap-2 font-semibold text-sm nx-display">
                 <Database className="w-4 h-4 text-[color:var(--nx-success)]" aria-hidden="true" />
                 <h2 id="nx-section-migration">Assistente de Migração Não-Destrutiva</h2>
               </div>
@@ -622,7 +609,7 @@ export const SettingsView: React.FC<Props> = ({
             </div>
 
             {migrationPreview && (
-              <div className="space-y-2 text-xs">
+              <div className="space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-mono text-[color:var(--nx-text-muted)] truncate max-w-md">
                     Pasta raiz (REA / Voz / Migração): {settings.customWorkspaceRoot?.trim() || migrationPreview.rootDir}
@@ -654,9 +641,9 @@ export const SettingsView: React.FC<Props> = ({
                     )}
                   </div>
                 </div>
-                <div className="divide-y divide-[color:var(--nx-border)] nx-subtle px-3">
+                <div className="divide-y divide-[color:var(--nx-border)] nx-subtle px-4">
                   {migrationPreview.sources.map((s) => (
-                    <div key={s.id} className="flex items-center justify-between py-2 gap-3">
+                    <div key={s.id} className="flex items-center justify-between py-2.5 gap-3">
                       <span className="text-[color:var(--nx-text-secondary)]">{s.label}</span>
                       <Badge tone={s.exists ? 'success' : 'neutral'}>
                         {s.exists ? `${s.itemCount} registos` : 'Não encontrado'}
@@ -675,10 +662,9 @@ export const SettingsView: React.FC<Props> = ({
             )}
           </section>
 
-          {/* Sincronização Portátil Cifrada (AES-256-GCM) & Atualizações */}
-          <section className="nx-surface p-4 space-y-4" aria-labelledby="nx-section-sync">
+          <section className="nx-surface p-5 space-y-4" aria-labelledby="nx-section-sync">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 font-semibold text-sm">
+              <div className="flex items-center gap-2 font-semibold text-sm nx-display">
                 <Cloud className="w-4 h-4 text-[color:var(--nx-info)]" aria-hidden="true" />
                 <h2 id="nx-section-sync">Sincronização & Sistema</h2>
               </div>
@@ -779,7 +765,7 @@ export const SettingsView: React.FC<Props> = ({
             </Notice>
 
             <div>
-              <label htmlFor="nx-sync-passphrase" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
+              <label htmlFor="nx-sync-passphrase" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1.5">
                 Passphrase de cifragem AES-256-GCM (mín. 6 caracteres)
               </label>
               <div className="flex flex-wrap gap-2">
@@ -849,8 +835,8 @@ export const SettingsView: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="space-y-3 border-t border-[color:var(--nx-border)] pt-3">
-              <h3 className="text-sm font-semibold">Sincronização remota cifrada</h3>
+            <div className="space-y-3 border-t border-[color:var(--nx-border)] pt-4">
+              <h3 className="text-sm font-semibold nx-display">Sincronização remota cifrada</h3>
               <div className="grid gap-3 md:grid-cols-2">
                 <div>
                   <label htmlFor="nx-sync-provider" className="text-xs font-medium text-[color:var(--nx-text-secondary)] block mb-1">
@@ -936,7 +922,7 @@ export const SettingsView: React.FC<Props> = ({
               </Button>
             </div>
 
-            <div className="space-y-3 pt-2 border-t border-[color:var(--nx-border)] text-xs">
+            <div className="space-y-3 pt-3 border-t border-[color:var(--nx-border)] text-xs">
               <div className="flex flex-wrap gap-6">
                 <div className="flex items-center gap-2.5">
                   <SwitchToggle

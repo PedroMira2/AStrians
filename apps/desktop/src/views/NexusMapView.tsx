@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Orbit, RotateCcw } from 'lucide-react';
 import type { HostedProject } from '@nexus/contracts';
 import { Badge } from '../components/ui/Badge.js';
 import { Button } from '../components/ui/Button.js';
@@ -27,6 +28,7 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
   const [webglAvailable] = useState(supportsWebGL2);
   const [contextLost, setContextLost] = useState(false);
   const [selectedId, setSelectedId] = useState(CORE_NODE_ID);
+  const [resetNonce, setResetNonce] = useState(0);
 
   const graph = useMemo(() => buildMapGraph(projects), [projects]);
   const selectedNode = graph.nodes.find((node) => node.id === selectedId) ?? graph.nodes[0];
@@ -39,8 +41,10 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Observatório Espacial de Topologia"
+        icon={<Orbit className="w-4 h-4" />}
         title="Mapa Nexus"
-        description="Topologia 3D dos serviços locais: projetos alojados, portas e estado em tempo real."
+        description="Topologia 3D dos serviços locais: projetos alojados, portas ativas e ligações ao núcleo em tempo real."
         actions={
           <Button variant="secondary" size="sm" onClick={() => onNavigate('cloud')}>
             Abrir Cloud & Dev Host
@@ -71,11 +75,11 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
         </Notice>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section
           ref={containerRef}
           aria-label="Topologia dos serviços"
-          className="nx-surface relative h-[520px] overflow-hidden"
+          className="nx-raised relative h-[540px] overflow-hidden"
         >
           {use3d ? (
             <NexusScene
@@ -85,6 +89,7 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
               selectedId={selectedNode?.id ?? CORE_NODE_ID}
               onSelect={setSelectedId}
               active={inViewport && pageVisible}
+              resetNonce={resetNonce}
               onContextLost={() => setContextLost(true)}
             />
           ) : (
@@ -97,35 +102,54 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
             />
           )}
 
+          {/* Floating HUD Legend */}
           <div
-            className="absolute left-3 top-3 rounded-md px-2.5 py-2 text-[11px] space-y-1 pointer-events-none"
+            className="absolute left-3.5 top-3.5 rounded-[var(--nx-radius-md)] px-3 py-2.5 text-[11px] space-y-1.5 pointer-events-none"
             style={{
-              backgroundColor: 'var(--nx-bg-surface)',
-              border: '1px solid var(--nx-border)',
+              backgroundColor: 'var(--nx-bg-elevated)',
+              border: '1px solid var(--nx-border-strong)',
               color: 'var(--nx-text-secondary)',
+              boxShadow: 'var(--nx-shadow-card)',
             }}
           >
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <span aria-hidden="true" className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--nx-accent)' }} />
               Nexus Core
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <span aria-hidden="true" className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--nx-success)' }} />
               Em execução
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <span aria-hidden="true" className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--nx-text-muted)' }} />
               Parado
             </div>
           </div>
 
+          {use3d && (
+            <div className="absolute right-3.5 top-3.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setSelectedId(CORE_NODE_ID);
+                  setResetNonce((n) => n + 1);
+                }}
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Centrar Órbita</span>
+              </Button>
+            </div>
+          )}
+
           {projects.length === 0 && (
             <div
-              className="absolute inset-x-4 bottom-4 rounded-md px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+              className="absolute inset-x-4 bottom-4 rounded-[var(--nx-radius-md)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
               style={{
-                backgroundColor: 'var(--nx-bg-surface)',
-                border: '1px solid var(--nx-border)',
+                backgroundColor: 'var(--nx-bg-elevated)',
+                border: '1px solid var(--nx-border-strong)',
                 color: 'var(--nx-text-secondary)',
+                boxShadow: 'var(--nx-shadow-card)',
               }}
             >
               <span>Sem projetos alojados. Adicione um projeto para o ver no mapa.</span>
@@ -157,10 +181,10 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setSelectedId(node.id)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[color:var(--nx-bg-hover)]"
+                    className="w-full flex items-center gap-3 px-4 py-3 text-left nx-hover-row transition-colors"
                     style={{
                       backgroundColor: selected ? 'var(--nx-accent-soft)' : 'transparent',
-                      borderLeft: `2px solid ${selected ? 'var(--nx-accent)' : 'transparent'}`,
+                      borderLeft: `3px solid ${selected ? 'var(--nx-accent)' : 'transparent'}`,
                     }}
                   >
                     <span
@@ -178,7 +202,7 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
                       <span className="block text-xs font-medium truncate" style={{ color: 'var(--nx-text-primary)' }}>
                         {node.label}
                       </span>
-                      <span className="block text-[11px] tabular-nums truncate" style={{ color: 'var(--nx-text-muted)' }}>
+                      <span className="block text-[11px] font-mono tabular-nums truncate" style={{ color: 'var(--nx-text-muted)' }}>
                         {isCore ? 'Serviços locais' : `:${node.port ?? '—'} · ${statusLabel}`}
                       </span>
                     </span>
@@ -192,9 +216,9 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
           </ul>
 
           {selectedNode && (
-            <div className="p-3 space-y-2 border-t text-xs" style={{ borderColor: 'var(--nx-border)' }}>
+            <div className="p-4 space-y-2.5 border-t text-xs" style={{ borderColor: 'var(--nx-border)' }}>
               <div className="nx-kicker">Detalhe selecionado</div>
-              <dl className="space-y-1">
+              <dl className="space-y-1.5">
                 <div className="flex justify-between gap-3">
                   <dt style={{ color: 'var(--nx-text-muted)' }}>Nome</dt>
                   <dd className="font-medium truncate">{selectedNode.label}</dd>
@@ -210,7 +234,7 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
                   </div>
                 )}
                 {selectedNode.path && (
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 pt-1">
                     <dt style={{ color: 'var(--nx-text-muted)' }}>Caminho</dt>
                     <dd className="font-mono text-[11px] break-all">{selectedNode.path}</dd>
                   </div>
@@ -219,7 +243,7 @@ export const NexusMapView: React.FC<Props> = ({ projects, onNavigate }) => {
             </div>
           )}
 
-          <div className="p-3 border-t text-[11px]" style={{ borderColor: 'var(--nx-border)', color: 'var(--nx-text-muted)' }}>
+          <div className="px-4 py-3 border-t text-[11px]" style={{ borderColor: 'var(--nx-border)', color: 'var(--nx-text-muted)' }}>
             {use3d
               ? 'Arraste para orbitar · roda para zoom · clique num nó'
               : 'Vista estática · clique num nó para ver detalhes'}
