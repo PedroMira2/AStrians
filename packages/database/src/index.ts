@@ -25,7 +25,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     'cloud-host': true,
     're-studio': false,
     'voice-studio': false,
-    'radar-invest': false,
     'media-capture': false,
     'vocalis': false,
   },

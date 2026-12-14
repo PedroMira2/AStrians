@@ -26,7 +26,6 @@
     "@nexus/contracts": "*",
     "@nexus/database": "*",
     "@nexus/host-engines": "*",
-    "@nexus/invest-core": "*",
     "@nexus/media-capture": "*",
     "@nexus/re-core": "*",
     "@nexus/security-engines": "*",

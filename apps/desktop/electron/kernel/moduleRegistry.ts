@@ -56,16 +56,6 @@ export const BUILTIN_MODULES: ModuleManifest[] = [
     permissions: ['fs:read', 'fs:write', 'net:external', 'sidecar:spawn', 'secrets:read'],
   },
   {
-    id: 'radar-invest',
-    name: 'RadarInvest Global',
-    description: 'Inteligência de mercado EUA/Europa/Brasil B3 com simulador de cenários.',
-    category: 'extension',
-    optional: true,
-    defaultEnabled: false,
-    supportedPlatforms: ['win32', 'linux'],
-    permissions: ['ai:query', 'net:external'],
-  },
-  {
     id: 'media-capture',
     name: 'Media Capture (CAPFACE)',
     description: 'Navegador isolado, descarga direta de URLs, extração de media e relatório forense.',

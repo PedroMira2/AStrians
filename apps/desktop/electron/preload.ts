@@ -13,9 +13,6 @@ import type {
   MediaExtractAudioResult,
   MediaMergeStreamsResult,
   NexusEventMap,
-  RadarComparisonResult,
-  RadarReport,
-  RadarScanOptions,
   ReCommandName,
   ReportsOverview,
   SoftwareUpdatesResult,
@@ -111,7 +108,7 @@ const nexusApi = {
   onHostLog: (cb: (payload: NexusEventMap['host:log']) => void) => subscribe('host:log', cb),
   onAuditLogged: (cb: (payload: NexusEventMap['audit:logged']) => void) => subscribe('audit:logged', cb),
 
-  // Fase 2: RE Studio, Estúdio de Voz, RadarInvest & Scheduler
+  // Fase 2: RE Studio, Estúdio de Voz & Scheduler
   reStatus: () => ipcRenderer.invoke('re:status'),
   reRun: (command: ReCommandName, targetPath?: string) => ipcRenderer.invoke('re:run', command, targetPath),
 
@@ -141,12 +138,6 @@ const nexusApi = {
     samplePath: string;
     refText?: string;
   }) => ipcRenderer.invoke('voice:synthesize', payload),
-
-  investList: () => ipcRenderer.invoke('invest:list'),
-  investCompare: (baseline: RadarReport, target: RadarReport) =>
-    ipcRenderer.invoke('invest:compare', baseline, target) as Promise<RadarComparisonResult>,
-  investRunScan: (focusTopic?: string, options?: RadarScanOptions) =>
-    ipcRenderer.invoke('invest:scan', focusTopic, options),
 
   schedulerList: () => ipcRenderer.invoke('scheduler:list'),
   schedulerToggle: (id: string, enabled: boolean) => ipcRenderer.invoke('scheduler:toggle', id, enabled),

@@ -102,14 +102,9 @@ Tarefas em curso e eventos recentes num só painel. A paleta de comandos navega,
 | --- | --- |
 | **Laboratório RE** | Integração segura com a CLI `reaproject` |
 | **Estúdio de Voz IA** | Sidecar Python em `127.0.0.1` com token efémero `X-Nexus-Token` |
-| **RadarInvest Global** | Análise multi-mercado, simulador de capital e cenários, agendamento periódico |
 | **Media Capture** | Janela isolada (`sandbox: true`) com extração, FFmpeg e catálogo SQLite |
 | **Vocalis AI** | Treino de oratória e fluência sobre o sidecar de voz |
 | **Cloud Sync** | Exportação portátil e envio remoto cifrados (AES-256-GCM + `scrypt`) para PocketBase / Supabase |
-
-<br />
-
-<img src="docs/screenshots/radar-invest.png" alt="RadarInvest Global" width="88%" />
 
 </details>
 
@@ -215,6 +210,6 @@ e2e/                  Testes de integração tier-1
 
 <div align="center">
 
-<sub>Construído por <a href="https://github.com/PedroMira2">Pedro Mira</a> · Windows e Linux · Tudo correeeeeeeeeeee na tua máquina</sub>
+<sub>Construído por <a href="https://github.com/PedroMira2">Pedro Mira</a> · Windows e Linux · Tudo corre na tua máquina</sub>
 
 </div>

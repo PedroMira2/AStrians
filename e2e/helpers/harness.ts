@@ -14,7 +14,6 @@ import {
   MultiHostEngine,
   PocketBaseManager,
 } from '@nexus/host-engines';
-import { RadarInvestService } from '@nexus/invest-core';
 import { MediaCaptureService, type MediaCaptureServiceOptions } from '@nexus/media-capture';
 import { ReStudioService } from '@nexus/re-core';
 import { QuarantineVault, RealtimeShieldManager } from '@nexus/security-engines';
@@ -70,7 +69,6 @@ export interface NexusHarness {
   backupManager: BackupManager;
   reStudio: ReStudioService;
   voiceSidecar: VoiceSidecarManager;
-  radarInvest: RadarInvestService;
   mediaCapture: MediaCaptureService;
   captureBrowser: CaptureBrowserManager;
   cloudSync: CloudSyncService;
@@ -184,7 +182,6 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
         enabledModules: {
           're-studio': true,
           'voice-studio': true,
-          'radar-invest': true,
           'media-capture': true,
           vocalis: true,
           ...(options.preconfigureSettings?.enabledModules ?? {}),
@@ -217,7 +214,6 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
       const effectiveProjectsRoot = options.projectsRootDir ?? projectsDir;
       const reStudio = new ReStudioService({ projectsRootDir: effectiveProjectsRoot });
       const voiceSidecar = new VoiceSidecarManager(userDataDir, effectiveProjectsRoot, localDb, vault);
-      const radarInvest = new RadarInvestService(localDb, aiGateway);
       const mediaCapture = new MediaCaptureService(
         path.join(downloadsDir, 'Nexus_Media_Captures'),
         localDb,
@@ -302,7 +298,6 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
         backupManager,
         reStudio,
         voiceSidecar,
-        radarInvest,
         mediaCapture,
         captureBrowser,
         cloudSync,
@@ -333,7 +328,6 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
         backupManager,
         reStudio,
         voiceSidecar,
-        radarInvest,
         mediaCapture,
         captureBrowser,
         cloudSync,
@@ -362,7 +356,6 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
       backupManager,
       reStudio,
       voiceSidecar,
-      radarInvest,
       mediaCapture,
       captureBrowser,
       cloudSync,
@@ -436,7 +429,6 @@ export async function createNexusHarness(options: NexusHarnessOptions = {}): Pro
       backupManager,
       reStudio,
       voiceSidecar,
-      radarInvest,
       mediaCapture,
       captureBrowser,
       cloudSync,

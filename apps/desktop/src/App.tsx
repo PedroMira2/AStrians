@@ -16,7 +16,6 @@ import {
   Settings,
   Shield,
   Sun,
-  TrendingUp,
   Wrench,
   X,
 } from 'lucide-react';
@@ -56,7 +55,6 @@ const SettingsView = lazy(() =>
 const NexusMapView = lazy(() => import('./views/NexusMapView.js').then((m) => ({ default: m.NexusMapView })));
 const REStudioView = lazy(() => import('./views/REStudioView.js').then((m) => ({ default: m.REStudioView })));
 const VoiceStudioView = lazy(() => import('./views/VoiceStudioView.js').then((m) => ({ default: m.VoiceStudioView })));
-const RadarInvestView = lazy(() => import('./views/RadarInvestView.js').then((m) => ({ default: m.RadarInvestView })));
 const VocalisView = lazy(() => import('./views/VocalisView.js').then((m) => ({ default: m.VocalisView })));
 const MediaCaptureView = lazy(() => import('./views/MediaCaptureView.js').then((m) => ({ default: m.MediaCaptureView })));
 
@@ -68,7 +66,6 @@ type TabId =
   | 'nexus-map'
   | 're-studio'
   | 'voice-studio'
-  | 'radar-invest'
   | 'media-capture'
   | 'vocalis'
   | 'settings';
@@ -122,7 +119,6 @@ const ALL_TABS: TabId[] = [
   'nexus-map',
   're-studio',
   'voice-studio',
-  'radar-invest',
   'media-capture',
   'vocalis',
   'settings',
@@ -183,7 +179,6 @@ export const App: React.FC = () => {
       'cloud-host': true,
       're-studio': false,
       'voice-studio': false,
-      'radar-invest': false,
       'media-capture': false,
       'vocalis': false,
     },
@@ -302,7 +297,6 @@ export const App: React.FC = () => {
     const list: Array<{ id: TabId; label: string; icon: React.FC<{ className?: string; style?: React.CSSProperties }> }> = [];
     if (enabledOptionalIds.has('re-studio')) list.push({ id: 're-studio', label: 'Laboratório RE', icon: Binary });
     if (enabledOptionalIds.has('voice-studio')) list.push({ id: 'voice-studio', label: 'Estúdio de Voz IA', icon: Mic });
-    if (enabledOptionalIds.has('radar-invest')) list.push({ id: 'radar-invest', label: 'RadarInvest', icon: TrendingUp });
     if (enabledOptionalIds.has('media-capture')) list.push({ id: 'media-capture', label: 'Media Capture', icon: Camera });
     if (enabledOptionalIds.has('vocalis')) list.push({ id: 'vocalis', label: 'Vocalis AI', icon: GraduationCap });
     return list;
@@ -922,13 +916,6 @@ export const App: React.FC = () => {
                   <ModuleErrorBoundary moduleName="Estúdio de Voz IA">
                     <Suspense fallback={<ViewSkeleton label="A carregar Estúdio de Voz" />}>
                       <VoiceStudioView />
-                    </Suspense>
-                  </ModuleErrorBoundary>
-                )}
-                {tab === 'radar-invest' && (
-                  <ModuleErrorBoundary moduleName="RadarInvest">
-                    <Suspense fallback={<ViewSkeleton label="A carregar RadarInvest" />}>
-                      <RadarInvestView />
                     </Suspense>
                   </ModuleErrorBoundary>
                 )}
