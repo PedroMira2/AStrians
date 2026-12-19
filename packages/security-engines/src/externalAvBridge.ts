@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { ExternalAvStatus } from '@nexus/contracts';
+import type { ClamScanResult, ExternalAvStatus } from '@nexus/contracts';
 
 const execFileAsync = promisify(execFile);
 
@@ -25,7 +25,7 @@ export async function detectExternalSecurityTools(): Promise<ExternalAvStatus> {
 export async function runClamScanTarget(
   targetPath: string,
   execFn: typeof execFileAsync = execFileAsync
-): Promise<{ ok: boolean; infected: boolean; output: string }> {
+): Promise<ClamScanResult> {
   try {
     const { stdout } = await execFn('clamscan', ['--no-summary', targetPath], {
       timeout: 60_000,

@@ -31,13 +31,25 @@ const dummyAdapter: PlatformAdapter = {
   getAutostartEntries: async () => [],
   removeAutostartEntry: async () => ({ success: true }),
   emptyTrash: async () => ({ success: true }),
-  killProcessTree: async () => {},
+  killProcessTree: async (pid: number) => {
+  try {
+    process.kill(pid);
+  } catch {
+    // El proceso ya terminó
+  }
+},
   getBinaryAssetConfig: () => ({ url: '', binaryName: '', archiveType: 'none' }),
 };
 
+
 afterEach(() => {
   while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    fs.rmSync(tempDirs.pop()!, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 });
 
@@ -134,6 +146,60 @@ describe('@nexus/host-engines', () => {
 
       await engine.stopProject(project.id);
       expect(engine.listProjects()[0]?.status).toBe('idle');
+    } finally {
+      await engine.stopAll();
+      db.close();
+    }
+  });
+
+  it('injects .env variables into spawned backend while keeping allocated PORT', async () => {
+    const dir = makeTempDir();
+    const apiDir = path.join(dir, 'api-site');
+    fs.mkdirSync(apiDir);
+    fs.writeFileSync(
+      path.join(apiDir, 'package.json'),
+      JSON.stringify({ name: 'api-site', dependencies: { express: '^4.21.0' } })
+    );
+    fs.writeFileSync(
+      path.join(apiDir, 'server.js'),
+      [
+        "const http = require('node:http');",
+        "const srv = http.createServer((_req, res) => {",
+        "  res.writeHead(200, { 'Content-Type': 'application/json' });",
+        "  res.end(JSON.stringify({ custom: process.env.NEXUS_CUSTOM_VAR || '', port: process.env.PORT || '' }));",
+        '});',
+        "srv.listen(Number(process.env.PORT), '127.0.0.1');",
+      ].join('\n')
+    );
+    writeEnvPairs(apiDir, [
+      { key: 'NEXUS_CUSTOM_VAR', value: 'hello-from-env' },
+      { key: 'PORT', value: '9999' },
+    ]);
+
+    const db = new NexusDatabase(path.join(dir, 'db'));
+    const engine = new MultiHostEngine(db, dummyAdapter, () => {});
+    try {
+      const project = engine.addProject(apiDir);
+      const startRes = await engine.startProject(project.id);
+      expect(startRes.success).toBe(true);
+
+      let body: { custom: string; port: string } | null = null;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        try {
+          const r = await fetch(`${startRes.url}/api/info`);
+          if (r.ok) {
+            body = (await r.json()) as { custom: string; port: string };
+            break;
+          }
+        } catch {
+          // Backend child may still be starting
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(body).toEqual({
+        custom: 'hello-from-env',
+        port: String(project.backendPort),
+      });
     } finally {
       await engine.stopAll();
       db.close();

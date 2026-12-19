@@ -9,6 +9,7 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
 import type { HostedHealthCheckResult, HostedProject, PlatformAdapter, WafMetrics } from '@nexus/contracts';
 import type { NexusDatabase } from '@nexus/database';
 import { AnalyticsAndWaf } from './analyticsAndWaf.js';
+import { readEnvPairs } from './envManager.js';
 import { analyzeProjectFolder } from './projectAnalyzer.js';
 
 interface RunningInstance {
@@ -67,14 +68,27 @@ export class MultiHostEngine {
     try {
       let backendProc: ChildProcess | null = null;
       if (project.hasBackend && project.backendEntry) {
+        const envPairs = readEnvPairs(project.projectPath);
+        const projectEnv: Record<string, string> = {};
+        for (const pair of envPairs) {
+          if (pair.key) projectEnv[pair.key] = pair.value;
+        }
+        if (envPairs.length > 0) {
+          this.onLog({
+            projectId: id,
+            category: 'backend',
+            message: `${envPairs.length} variável(is) .env carregada(s) para o backend.`,
+          });
+        }
         this.onLog({ projectId: id, category: 'backend', message: `A iniciar backend na porta ${project.backendPort}...` });
         backendProc = spawn(process.execPath, [project.backendEntry], {
           cwd: project.projectPath,
           env: {
             ...process.env,
+            ...projectEnv,
             ELECTRON_RUN_AS_NODE: '1',
             PORT: String(project.backendPort),
-            NODE_ENV: 'production',
+            NODE_ENV: projectEnv.NODE_ENV || 'production',
           },
           detached: process.platform !== 'win32',
           windowsHide: true,
@@ -125,6 +139,7 @@ export class MultiHostEngine {
 
     await new Promise<void>((resolve) => {
       inst.server.close(() => resolve());
+      inst.server.closeAllConnections?.();
     });
 
     if (inst.backendProc?.pid) {

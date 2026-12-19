@@ -47,11 +47,17 @@ function findFileRecursive(dir: string, targetFileName: string): string | null {
   return null;
 }
 
+function escapePowerShellSingleQuoted(value: string): string {
+  return value.replace(/'/g, "''");
+}
+
 async function extractZipFile(zipPath: string, destDir: string): Promise<void> {
   if (process.platform === 'win32') {
+    const safeZip = escapePowerShellSingleQuoted(zipPath);
+    const safeDest = escapePowerShellSingleQuoted(destDir);
     await execFileAsync(
       'powershell.exe',
-      ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${destDir}' -Force`],
+      ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${safeZip}' -DestinationPath '${safeDest}' -Force`],
       { timeout: 60_000, windowsHide: true }
     );
     return;

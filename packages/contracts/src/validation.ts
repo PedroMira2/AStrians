@@ -37,23 +37,27 @@ export function assertNotCriticalOsPath(resolvedPath: string): string {
   if (norm === root) {
     throw new Error('Operação bloqueada na raiz do sistema de ficheiros.');
   }
-  const blocked =
-    process.platform === 'win32'
-      ? ['c:\\windows', 'c:\\program files', 'c:\\program files (x86)', 'c:\\users']
-      : ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/root', '/sbin', '/sys', '/usr', '/var'];
   const lower = norm.toLowerCase();
+
+  if (process.platform === 'win32') {
+    const exactBlocked = ['c:\\users'];
+    const prefixBlocked = ['c:\\windows', 'c:\\program files', 'c:\\program files (x86)'];
+    if (
+      exactBlocked.includes(lower) ||
+      prefixBlocked.some((prefix) => lower === prefix || lower.startsWith(`${prefix}\\`))
+    ) {
+      throw new Error(`Operação destrutiva bloqueada em diretório protegido do Windows: ${norm}`);
+    }
+    return norm;
+  }
+
+  const exactBlocked = ['/var'];
+  const prefixBlocked = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/root', '/sbin', '/sys', '/usr'];
   if (
-    blocked.some(
-      (b) => lower === b || (process.platform === 'linux' && lower.startsWith(`${b}/`) && b !== '/var' ? false : lower === b)
-    )
+    exactBlocked.includes(lower) ||
+    prefixBlocked.some((prefix) => lower === prefix || lower.startsWith(`${prefix}/`))
   ) {
-    throw new Error(`Operação bloqueada em caminho protegido do sistema: ${norm}`);
-  }
-  if (process.platform === 'linux' && ['/bin/', '/boot/', '/dev/', '/etc/', '/lib/', '/proc/', '/sbin/', '/sys/', '/usr/'].some((p) => lower.startsWith(p))) {
     throw new Error(`Operação destrutiva bloqueada em diretório de sistema: ${norm}`);
-  }
-  if (process.platform === 'win32' && lower.startsWith('c:\\windows\\')) {
-    throw new Error(`Operação destrutiva bloqueada em diretório do Windows: ${norm}`);
   }
   return norm;
 }

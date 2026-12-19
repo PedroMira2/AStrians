@@ -387,6 +387,12 @@ export interface ExternalAvStatus {
   ffmpegAvailable: boolean;
 }
 
+export interface ClamScanResult {
+  ok: boolean;
+  infected: boolean;
+  output: string;
+}
+
 export interface SyncStatus {
   lastSyncAt: string | null;
   provider: 'none' | 'pocketbase' | 'supabase';

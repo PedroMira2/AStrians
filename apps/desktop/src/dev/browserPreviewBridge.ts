@@ -464,6 +464,7 @@ export function installBrowserPreviewBridge(): void {
     getAuditLogs: async () => auditLogs,
     clearAuditLogs: async () => {
       auditLogs = [];
+      return { success: true };
     },
     exportSupportBundle: async () => ({
       ok: true,
@@ -485,7 +486,7 @@ export function installBrowserPreviewBridge(): void {
       osEncryptionAvailable: true,
       configuredKeys: ['GEMINI_API_KEY', 'GITHUB_UPDATE_TOKEN'],
     }),
-    vaultSetSecret: async () => ({ ok: true }),
+    vaultSetSecret: async () => ({ success: true }),
     askAI: async (req) => ({
       ok: true,
       providerUsed: 'gemini',
@@ -495,8 +496,8 @@ export function installBrowserPreviewBridge(): void {
     previewLegacyMigration: async () => ({
       rootDir: '/home/pedromira/Projetos',
       sources: [
-        { id: 'reaproject', label: 'REA Studio Cache (v6.4.0)', filePath: '/home/pedromira/Projetos/reaproject', exists: true, itemCount: 12 },
-        { id: 'invest', label: 'INVEst / radar_today.json', filePath: '/home/pedromira/Projetos/INVEst', exists: true, itemCount: 6 },
+        { id: 'astrians-projects', label: 'AStriansBase — Projetos Alojados', filePath: '/home/pedromira/Projetos/AStriansBase/astrians-projects.json', exists: true, itemCount: 4 },
+        { id: 'meuccleaner-history', label: 'MeuCCleaner — Histórico de Segurança', filePath: '/home/pedromira/Projetos/MeuCCleaner/security-history.json', exists: true, itemCount: 12 },
       ],
     }),
     runLegacyMigration: async () => ({
@@ -508,7 +509,7 @@ export function installBrowserPreviewBridge(): void {
     }),
     selectFile: async () => '/home/pedromira/Downloads/amostra-voz.wav',
     selectFolder: async () => '/home/pedromira/Projetos/novo-servico',
-    openExternalUrl: async () => {},
+    openExternalUrl: async () => true,
     analyzeCleanTargets: async () => cleanTargets,
     cleanTargets: async (ids) => {
       const removed = cleanTargets.filter((t) => ids.includes(t.id));
@@ -541,7 +542,7 @@ export function installBrowserPreviewBridge(): void {
       threats: [],
       durationMs: 394,
     }),
-    cancelScan: async () => ({ canceled: true }),
+    cancelScan: async () => true,
     inspectNetwork: async () => ({
       success: true,
       adapterName: 'enp6s0 (2.5GbE)',
@@ -596,6 +597,7 @@ export function installBrowserPreviewBridge(): void {
     },
     removeHostedProject: async (id) => {
       projects = projects.filter((p) => p.id !== id);
+      return { success: true };
     },
     startHostedProject: async (id) => {
       projects = projects.map((p) => (p.id === id ? { ...p, status: 'running' } : p));
@@ -618,6 +620,7 @@ export function installBrowserPreviewBridge(): void {
     readProjectEnv: async (projectPath) => envMap.get(projectPath) ?? [{ key: 'PORT', value: '4150' }],
     writeProjectEnv: async (projectPath, pairs) => {
       envMap.set(projectPath, pairs);
+      return { success: true };
     },
     listBackups: async () => backups,
     verifyBackup: async () => ({ success: true as const, entryCount: 142 }),
@@ -634,7 +637,7 @@ export function installBrowserPreviewBridge(): void {
       sizeBytes: 1_940_000,
       createdAt: new Date().toISOString(),
     }),
-    deleteBackup: async () => {},
+    deleteBackup: async () => ({ success: true }),
     onTaskUpdated: noopUnsub,
     onHostLog: noopUnsub,
     onAuditLogged: noopUnsub,
@@ -684,16 +687,16 @@ export function installBrowserPreviewBridge(): void {
     }),
     voiceList: async () => voiceHistory,
     voiceReadAudio: async () => ({ ok: true, dataUrl: 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=' }),
-    voiceDelete: async () => {},
+    voiceDelete: async () => ({ ok: true }),
     voiceSynthesize: async () => ({ ok: true, record: voiceHistory[0] }),
     schedulerList: async () => jobs,
     schedulerToggle: async (id, enabled) => {
-      const target = jobs.find((j) => j.id === id);
+      const target = jobs.find((j) => j.id === id) ?? null;
       if (target) target.enabled = enabled;
       return target;
     },
     schedulerUpdate: async (id, patch) => {
-      const target = jobs.find((j) => j.id === id);
+      const target = jobs.find((j) => j.id === id) ?? null;
       if (target && patch.intervalMinutes) target.intervalMinutes = patch.intervalMinutes;
       return target;
     },
@@ -731,7 +734,7 @@ export function installBrowserPreviewBridge(): void {
       yaraAvailable: true,
       ffmpegAvailable: true,
     }),
-    runClamScan: async () => ({ ok: true, infectedFiles: [] }),
+    runClamScan: async () => ({ ok: true, infected: false, output: 'Scanned 0 infected files' }),
     mediaList: async () => captures,
     mediaFfmpegStatus: async () => true,
     mediaCancel: async () => ({ canceled: false }),
@@ -744,8 +747,8 @@ export function installBrowserPreviewBridge(): void {
       remoteUrl: 'https://nexus-sync.supabase.co',
       lastResult: 'ok',
     }),
-    syncExportEncrypted: async (filePath) => ({ filePath }),
-    syncImportEncrypted: async () => ({ importedProjects: 4, importedReports: 2 }),
+    syncExportEncrypted: async (filePath) => ({ ok: true, filePath }),
+    syncImportEncrypted: async () => ({ ok: true, importedProjects: 4, importedReports: 2 }),
     syncPushRemote: async (provider, remoteUrl) => ({
       lastSyncAt: new Date().toISOString(),
       provider,
@@ -848,7 +851,7 @@ export function installBrowserPreviewBridge(): void {
         exists: true,
       },
     ],
-    antiTrackClean: async () => ({ cleaned: 1, freedBytes: 12.4 * 1024 * 1024 }),
+    antiTrackClean: async () => ({ cleaned: 1, freedBytes: 12.4 * 1024 * 1024, errors: [] }),
     eventLogsList: async () => [
       {
         timestamp: '2026-12-14T10:02:11Z',
@@ -1009,9 +1012,9 @@ export function installBrowserPreviewBridge(): void {
       outputPath: '/home/pedromira/Downloads/Nexus_Media_Captures/merged.mp4',
       sizeBytes: 12_400_000,
     }),
-    mediaDelete: async () => {},
-    mediaClear: async () => {},
-    mediaOpenFolder: async () => {},
+    mediaDelete: async () => true,
+    mediaClear: async () => true,
+    mediaOpenFolder: async () => true,
     mediaExportReport: async () => '/home/pedromira/Downloads/Nexus_Relatorios/capface-forensic-log.html',
     installerInspect: async () => ({
       platform: 'linux',

@@ -77,6 +77,8 @@ describe('CoreScheduler', () => {
       expect(typeof env.pythonAvailable).toBe('boolean');
       expect(env.venvReady).toBe(false);
       expect(mgr.getVenvPythonPath()).toContain('voice_venv');
+      expect(fs.existsSync(env.sidecarScriptPath)).toBe(true);
+      expect(fs.existsSync(env.requirementsPath)).toBe(true);
 
       const emptyRes = await mgr.transcribeAudio({});
       expect(emptyRes.ok).toBe(false);

@@ -273,7 +273,7 @@ app.whenReady().then(() => {
     savedSettings.customWorkspaceRoot
   );
   const reStudio = new ReStudioService({ projectsRootDir: effectiveProjectsRoot });
-  voiceSidecar = new VoiceSidecarManager(userDataDir, effectiveProjectsRoot, db, vault);
+  voiceSidecar = new VoiceSidecarManager(userDataDir, effectiveProjectsRoot, db, vault, app.getAppPath());
   const mediaCapture = new MediaCaptureService(path.join(app.getPath('downloads'), 'Nexus_Media_Captures'), db);
   captureBrowser = new CaptureBrowserManager(mediaCapture);
   const cloudSync = new CloudSyncService(db);

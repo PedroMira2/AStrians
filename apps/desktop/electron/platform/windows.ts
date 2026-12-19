@@ -104,9 +104,11 @@ export class WindowsPlatformAdapter implements PlatformAdapter {
       return { success: false, error: 'Nome de entrada inválido.' };
     }
     try {
+      const safeLoc = location.replace(/'/g, "''");
+      const safeName = name.replace(/'/g, "''");
       await execFileAsync(
         'powershell.exe',
-        ['-NoProfile', '-Command', `Remove-ItemProperty -LiteralPath '${location}' -Name '${name}' -Force -ErrorAction Stop`],
+        ['-NoProfile', '-Command', `Remove-ItemProperty -LiteralPath '${safeLoc}' -Name '${safeName}' -Force -ErrorAction Stop`],
         { windowsHide: true }
       );
       return { success: true };

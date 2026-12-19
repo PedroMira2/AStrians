@@ -361,14 +361,13 @@ const SystemGuardViewInner: React.FC<Props> = ({ requestedTab }) => {
     try {
       const res = await window.nexus.runClamScan(dir);
       if (!res.ok) {
-        setClamNotice({ tone: 'error', text: res.error ?? 'Falha ao executar clamscan.' });
+        setClamNotice({ tone: 'error', text: res.output || 'Falha ao executar clamscan.' });
       } else {
         setClamNotice({
-          tone: res.infectedFiles.length > 0 ? 'warning' : 'success',
-          text:
-            res.infectedFiles.length > 0
-              ? `ClamAV detetou ${res.infectedFiles.length} ficheiro(s) suspeito(s): ${res.infectedFiles.join(', ')}`
-              : 'ClamAV concluído sem deteções na pasta selecionada.',
+          tone: res.infected ? 'warning' : 'success',
+          text: res.infected
+            ? `ClamAV detetou ameaças:\n${res.output || dir}`
+            : 'ClamAV concluído sem deteções na pasta selecionada.',
         });
       }
     } catch (err) {
@@ -1256,11 +1255,16 @@ const SystemGuardViewInner: React.FC<Props> = ({ requestedTab }) => {
                   variant="secondary"
                   onClick={() =>
                     void runSafely(async () => {
-                      setShields(await window.nexus.shieldsUpdateDefs());
+                      const next = await window.nexus.shieldsUpdateDefs();
+                      setShields(next);
+                      toast({
+                        tone: 'info',
+                        text: `Regras heurísticas locais revalidadas (${next.signaturesCount} regras • v${next.signaturesVersion}).`,
+                      });
                     }, 'Falha ao atualizar as definições dos escudos.')
                   }
                 >
-                  Atualizar Definições
+                  Revalidar Regras Locais
                 </Button>
               }
             >

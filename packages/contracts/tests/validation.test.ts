@@ -24,7 +24,14 @@ describe('@nexus/contracts validation', () => {
     expect(() => assertNotCriticalOsPath(path.parse(resolved).root)).toThrow();
     if (process.platform === 'linux') {
       expect(() => assertNotCriticalOsPath('/etc/passwd')).toThrow();
+      expect(() => assertNotCriticalOsPath('/lib64/libc.so.6')).toThrow();
+      expect(() => assertNotCriticalOsPath('/root/.bashrc')).toThrow();
       expect(assertNotCriticalOsPath('/tmp/safe-nexus-file.txt')).toBe('/tmp/safe-nexus-file.txt');
+    } else if (process.platform === 'win32') {
+      expect(() => assertNotCriticalOsPath('C:\\Windows\\System32\\cmd.exe')).toThrow();
+      expect(() => assertNotCriticalOsPath('C:\\Program Files\\Common Files\\test.dll')).toThrow();
+      expect(() => assertNotCriticalOsPath('C:\\Program Files (x86)\\App\\app.exe')).toThrow();
+      expect(() => assertNotCriticalOsPath('C:\\Users')).toThrow();
     }
   });
 

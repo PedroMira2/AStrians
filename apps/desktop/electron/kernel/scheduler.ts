@@ -4,7 +4,7 @@ import type { NexusDatabase } from '@nexus/database';
 export type JobHandler = () => Promise<void>;
 
 /**
- * Agendador central para tarefas recorrentes (ex.: RadarInvest, verificações de saúde).
+ * Agendador central para tarefas recorrentes (ex.: monitorização de saúde, limpeza automática).
  */
 export class CoreScheduler {
   private readonly handlers = new Map<string, JobHandler>();

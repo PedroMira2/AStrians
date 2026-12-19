@@ -17,6 +17,22 @@ export interface VoiceSynthesizeInput {
   refText?: string;
 }
 
+function resolveVoiceSidecarScript(projectsRootDir: string, appRootDir?: string): string {
+  const packagedResources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  const candidates = [
+    packagedResources ? path.join(packagedResources, 'voice-python', 'server.py') : '',
+    appRootDir ? path.resolve(appRootDir, '..', '..', 'sidecars', 'voice-python', 'server.py') : '',
+    appRootDir ? path.resolve(appRootDir, 'sidecars', 'voice-python', 'server.py') : '',
+    path.join(path.resolve(projectsRootDir), 'sidecars', 'voice-python', 'server.py'),
+    path.join(path.resolve(projectsRootDir), 'AStrians', 'sidecars', 'voice-python', 'server.py'),
+    path.join(path.resolve(projectsRootDir), 'AStriansNexus', 'sidecars', 'voice-python', 'server.py'),
+    path.resolve(process.cwd(), 'sidecars', 'voice-python', 'server.py'),
+    path.resolve(process.cwd(), '..', '..', 'sidecars', 'voice-python', 'server.py'),
+  ].filter(Boolean);
+
+  return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0]!;
+}
+
 /**
  * Gestor do Sidecar Python de Voz IA:
  * - Autentica pedidos loopback com token efémero por sessão (X-Nexus-Token).
@@ -37,7 +53,8 @@ export class VoiceSidecarManager {
     userDataDir: string,
     projectsRootDir: string,
     private readonly db: NexusDatabase,
-    private readonly vault: SecretsVault
+    private readonly vault: SecretsVault,
+    appRootDir?: string
   ) {
     this.outputDir = path.join(userDataDir, 'voice_outputs');
     this.tempDir = path.join(userDataDir, 'voice_temp');
@@ -45,10 +62,7 @@ export class VoiceSidecarManager {
     fs.mkdirSync(this.outputDir, { recursive: true });
     fs.mkdirSync(this.tempDir, { recursive: true });
 
-    const packagedResources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
-    const packagedScript = packagedResources ? path.join(packagedResources, 'voice-python', 'server.py') : '';
-    const workspaceScript = path.join(projectsRootDir, 'AStriansNexus', 'sidecars', 'voice-python', 'server.py');
-    this.sidecarScript = packagedScript && fs.existsSync(packagedScript) ? packagedScript : workspaceScript;
+    this.sidecarScript = resolveVoiceSidecarScript(projectsRootDir, appRootDir);
     this.requirementsPath = path.join(path.dirname(this.sidecarScript), 'requirements.txt');
     this.legacyEnginesDir = path.join(projectsRootDir, 'clonador_voz');
   }
